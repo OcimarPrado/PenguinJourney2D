@@ -1,0 +1,628 @@
+  :root {
+    --bg-outer: #020612;
+    --bg-deep: #040b1e;
+    --hud-bg: rgba(7, 16, 36, 0.85);
+    --hud-border: rgba(148, 210, 255, 0.26);
+    --ice: #e0f2fe;
+    --cyan: #38bdf8;
+    --mint: #34d399;
+    --gold: #facc15;
+    --rose: #fb7185;
+    --muted: #94a3b8;
+    --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }                                                   
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 25%, #0c1c3d 0%, var(--bg-outer) 78%);
+    color: var(--ice);
+    font-family: var(--font-ui);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+
+  /* Contêiner responsivo mobile-first em tela cheia */
+  #app {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg-deep);
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(148, 210, 255, 0.14);
+  }
+
+  #game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* HUD Superior */
+  .hud-top {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    z-index: 15;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 5px;
+    pointer-events: none;
+  }
+
+  .hud-left-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: auto;
+  }
+
+  .hud-cluster {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    pointer-events: auto;
+  }
+
+  .hud-stat {
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 11px;
+    padding: 4px 7px;
+    display: flex;
+    flex-direction: column;
+    min-width: 50px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .hud-stat small {
+    font: 700 7.5px/1 var(--font-mono);
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 2px;
+    text-transform: uppercase;
+  }
+
+  .hud-stat strong {
+    font: 800 10.5px/1.1 var(--font-mono);
+    color: #ffffff;
+  }
+
+  /* Barra de 5 Vidas do Pinguim */
+  .lives-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--hud-bg);
+    border: 1px solid rgba(251, 113, 133, 0.38);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    width: fit-content;
+  }
+
+  .lives-pill small {
+    font: 800 8.5px/1 var(--font-mono);
+    color: #fecdd3;
+    letter-spacing: 0.05em;
+    margin-right: 2px;
+  }
+
+  .heart-icon {
+    font-size: 12px;
+    line-height: 1;
+    transition: transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+  }
+
+  .heart-icon.lost {
+    opacity: 0.26;
+    filter: grayscale(1);
+    transform: scale(0.84);
+  }
+
+  .hud-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 7px;
+    border-radius: 10px;
+    border: 1px solid var(--hud-border);
+    background: var(--hud-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--ice);
+    font: 700 9.5px/1 var(--font-mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    transition: transform 0.12s ease, border-color 0.2s ease, opacity 0.2s ease;
+  }
+
+  .hud-btn:active {
+    transform: scale(0.94);
+  }
+
+  .hud-btn.is-off {
+    opacity: 0.55;
+    border-color: rgba(148, 163, 184, 0.2);
+    color: var(--muted);
+  }
+
+  .hud-btn.is-on {
+    border-color: rgba(56, 189, 248, 0.52);
+    color: #e0f2fe;
+  }
+
+  /* Indicadores de buffs ativos, rajada de vento e alerta da foca */
+  .status-strip {
+    position: absolute;
+    top: 82px;
+    left: 10px;
+    z-index: 13;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: none;
+  }
+
+  .status-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(7, 16, 36, 0.88);
+    border: 1px solid rgba(148, 210, 255, 0.34);
+    font: 700 10px/1.1 var(--font-mono);
+    color: var(--ice);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  .status-pill[hidden] {
+    display: none !important;
+  }
+
+  .status-pill.wind-warn {
+    border-color: rgba(250, 204, 21, 0.78);
+    color: #fef08a;
+    background: rgba(113, 63, 18, 0.84);
+  }
+
+  .status-pill.wind-alert {
+    border-color: rgba(251, 113, 133, 0.8);
+    color: #fecdd3;
+    background: rgba(127, 29, 29, 0.84);
+  }
+
+  .status-pill.boss-alert {
+    border-color: rgba(244, 63, 94, 0.85);
+    color: #ffe4e6;
+    background: rgba(136, 19, 55, 0.86);
+  }
+
+  /* Barra lateral de altitude */
+  .altitude-bar {
+    position: absolute;
+    right: 10px;
+    top: 82px;
+    bottom: 72px;
+    width: 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid var(--hud-border);
+    z-index: 12;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .altitude-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0%;
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--gold), var(--mint), var(--cyan));
+  }
+
+  /* Botões virtuais opcionais na base */
+  .touch-pad {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 14;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .touch-pad[hidden] {
+    display: none !important;
+  }
+
+  .pad-btn {
+    pointer-events: auto;
+    width: 72px;
+    height: 54px;
+    border-radius: 18px;
+    border: 1px solid rgba(148, 210, 255, 0.34);
+    background: rgba(7, 16, 36, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #ffffff;
+    font: 900 20px/1 var(--font-ui);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  }
+
+  .pad-btn:active, .pad-btn.pressed {
+    background: rgba(56, 189, 248, 0.34);
+    border-color: var(--cyan);
+    transform: scale(0.95);
+  }
+
+  .hint-pill {
+    position: absolute;
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 11;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(7, 16, 36, 0.74);
+    border: 1px solid rgba(148, 210, 255, 0.22);
+    font: 600 10px/1.2 var(--font-mono);
+    color: var(--ice);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Toast de aviso */
+  .toast-banner {
+    position: absolute;
+    top: 82px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(250, 204, 21, 0.65);
+    color: #fef08a;
+    font: 700 11px/1.2 var(--font-mono);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .toast-banner[hidden] {
+    display: none !important;
+  }
+
+  /* Overlay e Modais */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: radial-gradient(circle at 50% 30%, rgba(14, 34, 74, 0.48), rgba(3, 7, 18, 0.78));
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .overlay[hidden] {
+    display: none !important;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 440px;
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-radius: 24px;
+    padding: 18px 15px;
+    background: linear-gradient(165deg, rgba(15, 29, 64, 0.95), rgba(7, 14, 32, 0.97));
+    border: 1px solid rgba(125, 211, 252, 0.34);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    text-align: center;
+  }
+
+  .badge-pill {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: var(--cyan);
+    font: 700 10px/1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .modal-card h1 {
+    font-size: clamp(22px, 5.8vw, 31px);
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    margin-bottom: 8px;
+    background: linear-gradient(120deg, #ffffff 25%, #7dd3fc 65%, #34d399);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .modal-card p {
+    font-size: 12.5px;
+    line-height: 1.42;
+    color: #cbd5e1;
+    margin-bottom: 12px;
+  }
+
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+    text-align: left;
+  }
+
+  .info-box {
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(148, 210, 255, 0.16);
+  }
+
+  .info-box b {
+    display: block;
+    font: 700 9.5px/1.2 var(--font-mono);
+    color: var(--mint);
+    margin-bottom: 3px;
+    text-transform: uppercase;
+  }
+
+  .info-box span {
+    font-size: 11px;
+    line-height: 1.32;
+    color: #e2e8f0;
+  }
+
+  /* Grade das 10 Fases */
+  .levels-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+    text-align: left;
+  }
+
+  .level-card {
+    border-radius: 14px;
+    padding: 8px 10px;
+    border: 1px solid rgba(148, 210, 255, 0.25);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: transform 0.12s ease, border-color 0.2s ease;
+  }
+
+  .level-card:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .level-card:disabled {
+    opacity: 0.44;
+    cursor: not-allowed;
+    border-color: rgba(148, 163, 184, 0.18);
+  }
+
+  .level-card.is-selected {
+    border-color: var(--mint);
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.4);
+  }
+
+  .level-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 9.5px/1 var(--font-mono);
+    color: var(--cyan);
+  }
+
+  .level-title {
+    font: 800 11.5px/1.2 var(--font-ui);
+    color: #f8fafc;
+  }
+
+  .level-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 600 9.5px/1.1 var(--font-mono);
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .level-stars {
+    color: var(--gold);
+    letter-spacing: 1px;
+  }
+
+  .summary-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .summary-chip {
+    padding: 8px 5px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(148, 210, 255, 0.18);
+  }
+
+  .summary-chip small {
+    display: block;
+    font: 600 8.5px/1 var(--font-mono);
+    color: var(--muted);
+    margin-bottom: 3px;
+    text-transform: uppercase;
+  }
+
+  .summary-chip strong {
+    font: 800 12px/1.1 var(--font-mono);
+    color: #ffffff;
+  }
+
+  /* Loja / Recompensa da Próxima Fase */
+  .reward-box {
+    border-radius: 16px;
+    padding: 11px;
+    margin-bottom: 12px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(125, 211, 252, 0.28);
+    text-align: left;
+  }
+
+  .reward-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 11px/1.2 var(--font-mono);
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .shop-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: rgba(7, 16, 36, 0.72);
+    border: 1px solid rgba(148, 210, 255, 0.2);
+  }
+
+  .shop-info b {
+    display: block;
+    font: 800 11.5px/1.2 var(--font-ui);
+    color: #f8fafc;
+  }
+
+  .shop-info span {
+    font-size: 10.5px;
+    color: #cbd5e1;
+  }
+
+  .shop-btn {
+    border: 0;
+    border-radius: 10px;
+    padding: 7px 10px;
+    font: 800 10.5px/1 var(--font-mono);
+    background: linear-gradient(120deg, #38bdf8, #34d399);
+    color: #04101f;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .shop-btn.equipped {
+    background: rgba(52, 211, 153, 0.22);
+    color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.55);
+  }
+
+  .shop-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .actions-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn-main {
+    width: 100%;
+    border: 0;
+    border-radius: 15px;
+    padding: 13px 16px;
+    font: 800 14px/1.1 var(--font-ui);
+    color: #04101f;
+    background: linear-gradient(120deg, #34d399, #38bdf8);
+    box-shadow: 0 12px 26px -6px rgba(56, 189, 248, 0.65);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+
+  .btn-main:active {
+    transform: scale(0.97);
+  }
+
+  .btn-reward {
+    width: 100%;
+    border: 1px solid rgba(250, 204, 21, 0.6);
+    border-radius: 14px;
+    padding: 11px 14px;
+    font: 800 12px/1.1 var(--font-ui);
+    color: #fef08a;
+    background: linear-gradient(135deg, rgba(202, 138, 4, 0.36), rgba(161, 98, 7, 0.24));
+    cursor: pointer;
+  }
+
+  .btn-sub {
+    width: 100%;
+    border: 1px solid rgba(148, 210, 255, 0.28);
+    border-radius: 13px;
+    padding: 10px 12px;
+    font: 700 11px/1.1 var(--font-mono);
+    color: var(--ice);
+    background: rgba(255, 255, 255, 0.05);
+    cursor: pointer;
+  }
+
+  .btn-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+

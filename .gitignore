@@ -1,0 +1,17 @@
+# Dependências
+node_modules/
+
+# Arquivos temporários
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Ambientes e configurações locais
+.env
+.env.*
+!.env.example
+
+# Ferramentas e editores
+.vscode/
+.idea/

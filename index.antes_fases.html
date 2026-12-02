@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#040b1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PENGUIN ASCENT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD Superior -->
+  <header class="hud-top">
+    <div class="hud-left-group">
+      <div class="hud-cluster">
+        <div class="hud-stat">
+          <small>FASE</small>
+          <strong id="hud-level">1/10</strong>
+        </div>
+        <div class="hud-stat">
+          <small>ALTURA</small>
+          <strong id="hud-height">0m/400m</strong>
+        </div>
+        <div class="hud-stat">
+          <small>TEMPO</small>
+          <strong id="hud-time">00:00.0</strong>
+        </div>
+        <div class="hud-stat">
+          <small>CRISTAIS</small>
+          <strong id="hud-crystals">💎 30</strong>
+        </div>
+      </div>
+
+      <!-- Indicador de 5 Vidas do Pinguim -->
+      <div class="lives-pill" id="hud-lives" aria-label="5 vidas restantes">
+        <small>VIDAS</small>
+        <span class="heart-icon" data-heart="1">❤️</span>
+        <span class="heart-icon" data-heart="2">❤️</span>
+        <span class="heart-icon" data-heart="3">❤️</span>
+        <span class="heart-icon" data-heart="4">❤️</span>
+        <span class="heart-icon" data-heart="5">❤️</span>
+      </div>
+    </div>
+
+    <div class="hud-cluster">
+      <button type="button" class="hud-btn is-on" id="btn-music" title="Ligar/Mutar Música">🎵 MÚSICA</button>
+      <button type="button" class="hud-btn is-on" id="btn-sfx" title="Ligar/Mutar Efeitos">🔊 SFX</button>
+      <button type="button" class="hud-btn" id="btn-pause" title="Pausar (P)">II</button>
+    </div>
+  </header>
+
+  <!-- Indicadores ativos durante a subida -->
+  <div class="status-strip" aria-live="polite">
+    <div class="status-pill" id="pill-shield" hidden>🛡️ ESCUDO DE GELO ATIVO</div>
+    <div class="status-pill" id="pill-magnet" hidden>🧲 ÍMÃ DE PEIXES ATIVO</div>
+    <div class="status-pill" id="pill-spring" hidden>🚀 SUPER MOLA ATIVA</div>
+    <div class="status-pill wind-alert" id="pill-wind" hidden>💨 RAJADA DE VENTO!</div>
+    <div class="status-pill boss-alert" id="pill-boss" hidden>🦭 FOCA PREDADORA EM PERSEGUIÇÃO!</div>
+  </div>
+
+  <!-- Barra lateral de altitude -->
+  <div class="altitude-bar" aria-hidden="true">
+    <div class="altitude-progress" id="altitude-progress"></div>
+  </div>
+
+  <!-- Botões virtuais opcionais na base -->
+  <div class="touch-pad" id="touch-pad" hidden>
+    <button type="button" class="pad-btn" id="pad-left" aria-label="Mover para esquerda">◀</button>
+    <button type="button" class="pad-btn" id="pad-right" aria-label="Mover para direita">▶</button>
+  </div>
+
+  <div class="hint-pill" id="hint-pill">Arraste na tela (Setas / A-D) · 5 Vidas · Desvie de pingentes e vento</div>
+
+  <!-- Toast de aviso -->
+  <div class="toast-banner" id="toast-banner" hidden></div>
+
+  <!-- Telas Sobrepostas -->
+  <section class="overlay" id="overlay">
+    <div class="modal-card">
+      <span class="badge-pill" id="ov-badge">ESCALADA ÁRTICA · 10 FASES</span>
+      <h1 id="ov-title">PENGUIN ASCENT</h1>
+      <p id="ov-desc">Conquiste as 10 montanhas geladas com suas 5 vidas, desvie de pingentes e rajadas de vento e vença a foca no Cume Celestial!</p>
+
+      <!-- Guia rápido na tela inicial -->
+      <div class="info-grid" id="ov-guide">
+        <div class="info-box">
+          <b>5 Vidas &amp; Ponte de 4 Blocos</b>
+          <span>Você tem 5 ❤️ por fase. Nos blocos vermelhos, só o bloco pisado cai (~0.35s)!</span>
+        </div>
+        <div class="info-box">
+          <b>Armadilhas &amp; Foca Predadora</b>
+          <span>Evite pingentes e vento. Na Fase 10, familiares jogam gelo na foca de presas e garras!</span>
+        </div>
+      </div>
+
+      <!-- Grade das 10 Fases -->
+      <div class="levels-grid" id="ov-levels" hidden></div>
+
+      <!-- Opções de Controles e Sensores -->
+      <div class="actions-col" id="ov-options" hidden>
+        <button type="button" class="btn-sub" id="opt-sensor">INCLINAÇÃO / ACELERÔMETRO: DESATIVADO</button>
+        <button type="button" class="btn-sub" id="opt-sensitivity">SENSIBILIDADE: NORMAL</button>
+        <button type="button" class="btn-sub" id="opt-pad">BOTÕES VIRTUAIS NA BASE: OCULTOS</button>
+      </div>
+
+      <!-- Resumo da Partida -->
+      <div class="summary-row" id="ov-summary" hidden>
+        <div class="summary-chip">
+          <small>Fase</small>
+          <strong id="sum-level">1/10</strong>
+        </div>
+        <div class="summary-chip">
+          <small>Altura</small>
+          <strong id="sum-height">0m</strong>
+        </div>
+        <div class="summary-chip">
+          <small>Tempo</small>
+          <strong id="sum-time">00:00.0</strong>
+        </div>
+        <div class="summary-chip">
+          <small>Pontos</small>
+          <strong id="sum-score">0</strong>
+        </div>
+      </div>
+
+      <!-- Recompensa e Loja Rápida para a Próxima Fase -->
+      <div class="reward-box" id="ov-reward-box" hidden>
+        <div class="reward-header">
+          <span id="reward-gain-label">🎁 RECOMPENSA: +25 💎</span>
+          <span id="reward-wallet-label">SALDO: 30 💎</span>
+        </div>
+        <div class="shop-grid" id="shop-grid"></div>
+      </div>
+
+      <!-- Botões Principais -->
+      <div class="actions-col">
+        <button type="button" class="btn-main" id="btn-primary">JOGAR AGORA</button>
+        <button type="button" class="btn-reward" id="btn-reward" hidden>CONTINUAR COM 3 VIDAS (1x RECOMPENSA)</button>
+        <div class="btn-pair" id="btn-nav-pair">
+          <button type="button" class="btn-sub" id="btn-levels">FASES (1–10)</button>
+          <button type="button" class="btn-sub" id="btn-options">OPÇÕES &amp; SENSOR</button>
+        </div>
+        <button type="button" class="btn-sub" id="btn-restart" hidden>REINICIAR FASE (R)</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
+
