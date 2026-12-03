@@ -82,6 +82,12 @@
     }
   }
 
+  // Reset solicitado pelo jogador: executa uma única vez por endereço.
+  if (new URLSearchParams(window.location.search).get("reset-progress") === "1") {
+    localStorage.removeItem(STORAGE_KEY);
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+
   const saveData = loadSave();
 
   function persistSave() {
@@ -1025,32 +1031,62 @@
   }
 
   function renderLevelsGrid() {
+    const displayNames = [
+      "Montanha Fria",
+      "Geleira Azul",
+      "Floresta Gelada",
+      "Cavernas",
+      "Planaltos",
+      "Ventania",
+      "Ponte de Gelo",
+      "Cristais",
+      "Aurora",
+      "Cume Celestial"
+    ];
+
+
     ovLevels.innerHTML = "";
+
     LEVELS.forEach((lvl, idx) => {
       const unlocked = lvl.id <= saveData.unlockedLevel;
       const bestH = saveData.bestHeights[lvl.id] || 0;
       const bestT = saveData.bestTimes[lvl.id];
-      const stars = saveData.bestStars[lvl.id] || 0;
-      const starIcons = "★".repeat(stars) + "☆".repeat(3 - stars);
+      const savedStars = Number(saveData.bestStars[lvl.id]) || 0;
+      const stars = unlocked ? Math.max(0, Math.min(3, savedStars)) : 0;
+      const starIcons = Array.from({ length: 3 }, (_, i) =>
+        `<span class="${i < stars ? "star-earned" : "star-empty"}">${i < stars ? "★" : "☆"}</span>`
+      ).join("");
 
       const card = document.createElement("button");
       card.type = "button";
       card.className = "level-card" + (idx === currentLevelIdx ? " is-selected" : "");
       card.disabled = !unlocked;
+      card.setAttribute("aria-label", `Fase ${lvl.id}: ${displayNames[idx] || lvl.name}${unlocked ? "" : ", bloqueada"}`);
+
       card.innerHTML = `
+        <div class="level-scene scene-${lvl.id}" aria-hidden="true">
+          <img
+            class="level-scene-image"
+            src="assets/levels/level-${String(lvl.id).padStart(2, "0")}.webp"
+            alt=""
+            loading="lazy"
+          >
+        </div>
         <div class="level-head">
-          <span>FASE ${lvl.id}</span>
+          <span>FASE ${String(lvl.id).padStart(2, "0")}</span>
           <span>${unlocked ? `${lvl.targetHeight}m` : "BLOQUEADA"}</span>
         </div>
-        <div class="level-title">${lvl.name}</div>
+        <div class="level-title">${displayNames[idx] || lvl.name}</div>
         <div class="level-foot">
           <span>${bestT ? `⏱ ${formatStopwatch(bestT)}` : `Rec: ${bestH}m`}</span>
           <span class="level-stars">${starIcons}</span>
         </div>
       `;
+
       if (unlocked) {
         card.addEventListener("click", () => startLevel(idx, false));
       }
+
       ovLevels.appendChild(card);
     });
   }
@@ -1068,6 +1104,7 @@
   function openOverlay(mode) {
     gameState = mode;
     overlay.classList.toggle("is-title", mode === "title");
+    overlay.classList.toggle("is-levels", mode === "levels");
     overlay.hidden = false;
 
     ovGuide.hidden = true;

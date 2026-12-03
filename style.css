@@ -735,3 +735,284 @@
 .overlay.is-title #ov-reward {
   display: none !important;
 }
+
+
+/* Seleção de fases: mapa de aventura ártica */
+.overlay.is-levels {
+  align-items: center;
+  overflow-y: auto;
+  padding: 12px 9px;
+  background:
+    radial-gradient(ellipse at 50% 8%, rgba(56, 189, 248, 0.25), transparent 48%),
+    linear-gradient(180deg, rgba(5, 18, 43, 0.76), rgba(2, 7, 20, 0.94));
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.overlay.is-levels::before {
+  content: "";
+  position: absolute;
+  inset: auto -10% 0;
+  height: 38%;
+  pointer-events: none;
+  opacity: 0.48;
+  background: linear-gradient(155deg, #16456b, #07172e 72%);
+  clip-path: polygon(0 76%, 14% 38%, 25% 63%, 43% 8%, 59% 58%, 76% 20%, 100% 72%, 100% 100%, 0 100%);
+}
+
+.overlay.is-levels .modal-card {
+  position: relative;
+  z-index: 1;
+  max-width: 460px;
+  max-height: 94dvh;
+  padding: 15px 10px 12px;
+  border-radius: 22px;
+  border-color: rgba(125, 211, 252, 0.42);
+  background: linear-gradient(165deg, rgba(9, 29, 59, 0.97), rgba(3, 11, 27, 0.98));
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.overlay.is-levels .badge-pill {
+  margin-bottom: 7px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.13);
+}
+
+.overlay.is-levels .modal-card h1 {
+  margin-bottom: 5px;
+  font-size: clamp(21px, 5.5vw, 27px);
+}
+
+.overlay.is-levels .modal-card p {
+  max-width: 330px;
+  margin: 0 auto 10px;
+  color: #c5d9ed;
+  font-size: 11px;
+}
+
+.overlay.is-levels .levels-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 11px;
+}
+
+.overlay.is-levels .level-card {
+  min-width: 0;
+  padding: 5px 4px 6px;
+  gap: 4px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background: linear-gradient(160deg, rgba(30, 64, 99, 0.76), rgba(8, 23, 45, 0.94));
+  text-align: center;
+  transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.overlay.is-levels .level-card:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.overlay.is-levels .level-card:disabled {
+  opacity: 0.62;
+  border-color: rgba(148, 163, 184, 0.15);
+  background: linear-gradient(160deg, rgba(30, 41, 59, 0.72), rgba(8, 15, 29, 0.94));
+}
+
+.overlay.is-levels .level-card.is-selected {
+  opacity: 1;
+  border-color: #facc15;
+  background: linear-gradient(160deg, rgba(120, 86, 24, 0.48), rgba(25, 35, 49, 0.96));
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.42), 0 0 17px rgba(250, 204, 21, 0.16);
+}
+
+.level-scene {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(186, 230, 253, 0.65), transparent 34%),
+    linear-gradient(155deg, #397da5, #102b50 72%);
+  box-shadow: inset 0 -9px 14px rgba(1, 9, 24, 0.32);
+}
+
+.level-scene span {
+  font-size: 25px;
+  line-height: 1;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.38));
+}
+
+.scene-2, .scene-8 {
+  background: linear-gradient(145deg, #67c8e8, #174d78 75%);
+}
+
+.scene-3, .scene-7 {
+  background: linear-gradient(145deg, #438d83, #123c4b 75%);
+}
+
+.scene-4, .scene-9 {
+  background: linear-gradient(145deg, #7467a8, #20254d 75%);
+}
+
+.scene-5, .scene-10 {
+  background: linear-gradient(145deg, #a6c9dc, #315477 75%);
+}
+
+.scene-6 {
+  background: linear-gradient(145deg, #708cae, #263653 75%);
+}
+
+.overlay.is-levels .level-head {
+  gap: 2px;
+  font-size: 7px;
+  color: #bae6fd;
+}
+
+.overlay.is-levels .level-head span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overlay.is-levels .level-title {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.overlay.is-levels .level-foot {
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 0;
+  font-size: 7px;
+  line-height: 1;
+}
+
+.overlay.is-levels .level-stars {
+  color: #facc15;
+  letter-spacing: 1px;
+  font-size: 9px;
+}
+
+.overlay.is-levels .actions-col {
+  gap: 8px;
+}
+
+.overlay.is-levels .btn-main {
+  min-height: 42px;
+  border-radius: 13px;
+}
+
+@media (max-width: 360px) {
+  .overlay.is-levels .modal-card {
+    padding: 12px 7px 10px;
+  }
+
+  .overlay.is-levels .levels-grid {
+    gap: 5px;
+  }
+
+  .overlay.is-levels .level-card {
+    padding: 4px 2px 5px;
+  }
+
+  .level-scene {
+    height: 38px;
+  }
+
+  .level-scene span {
+    font-size: 21px;
+  }
+
+  .overlay.is-levels .level-title {
+    font-size: 8px;
+  }
+
+  .overlay.is-levels .level-head,
+  .overlay.is-levels .level-foot {
+    font-size: 6px;
+  }
+}
+
+@media (max-height: 650px) {
+  .overlay.is-levels {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .overlay.is-levels .modal-card {
+    padding-top: 9px;
+    padding-bottom: 8px;
+  }
+
+  .overlay.is-levels .modal-card p {
+    margin-bottom: 6px;
+  }
+
+  .overlay.is-levels .levels-grid {
+    gap: 5px;
+    margin-bottom: 7px;
+  }
+
+  .level-scene {
+    height: 34px;
+  }
+
+  .level-scene span {
+    font-size: 20px;
+  }
+
+  .overlay.is-levels .level-card {
+    gap: 3px;
+  }
+}
+
+
+/* Ilustrações oficiais das fases */
+.overlay.is-levels .level-scene {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #092b55;
+}
+
+.overlay.is-levels .level-scene-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 220ms ease;
+}
+
+.overlay.is-levels .level-card:not(:disabled):hover .level-scene-image {
+  transform: scale(1.06);
+}
+
+.overlay.is-levels .level-card:disabled .level-scene-image {
+  filter: brightness(0.38) saturate(0.65);
+}
+
+
+
+/* Estrelas: progresso real da fase */
+.overlay.is-levels .level-stars .star-earned {
+  color: #ffd45c !important;
+  opacity: 1;
+  text-shadow: 0 0 5px rgba(255, 190, 55, 0.35);
+}
+
+.overlay.is-levels .level-stars .star-empty {
+  color: #8294a9 !important;
+  opacity: 0.65;
+  text-shadow: none;
+}
