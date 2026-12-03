@@ -28,15 +28,15 @@
   <header class="hud-top">
     <div class="hud-left-group">
       <div class="hud-cluster">
-        <div class="hud-stat">
+        <div class="hud-stat" hidden>
           <small>FASE</small>
           <strong id="hud-level">1/10</strong>
         </div>
-        <div class="hud-stat">
+        <div class="hud-stat" hidden>
           <small>ALTURA</small>
           <strong id="hud-height">0m/400m</strong>
         </div>
-        <div class="hud-stat">
+        <div class="hud-stat" hidden>
           <small>TEMPO</small>
           <strong id="hud-time">00:00.0</strong>
         </div>
@@ -58,8 +58,6 @@
     </div>
 
     <div class="hud-cluster">
-      <button type="button" class="hud-btn is-on" id="btn-music" title="Ligar/Mutar Música">🎵 MÚSICA</button>
-      <button type="button" class="hud-btn is-on" id="btn-sfx" title="Ligar/Mutar Efeitos">🔊 SFX</button>
       <button type="button" class="hud-btn" id="btn-pause" title="Pausar (P)">II</button>
     </div>
   </header>
@@ -113,6 +111,8 @@
 
       <!-- Opções de Controles e Sensores -->
       <div class="actions-col" id="ov-options" hidden>
+        <button type="button" class="btn-sub" id="btn-music">🎵 MÚSICA</button>
+        <button type="button" class="btn-sub" id="btn-sfx">🔊 SFX</button>
         <button type="button" class="btn-sub" id="opt-sensor">INCLINAÇÃO / ACELERÔMETRO: DESATIVADO</button>
         <button type="button" class="btn-sub" id="opt-sensitivity">SENSIBILIDADE: NORMAL</button>
         <button type="button" class="btn-sub" id="opt-pad">BOTÕES VIRTUAIS NA BASE: OCULTOS</button>

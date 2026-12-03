@@ -626,3 +626,112 @@
     gap: 8px;
   }
 
+
+
+/* Tela inicial exclusiva do Penguin Ascent */
+.overlay.is-title {
+  align-items: flex-end;
+  padding: 18px 14px max(22px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: linear-gradient(180deg,
+    rgba(3, 10, 27, 0.12) 0%,
+    rgba(3, 10, 27, 0.28) 38%,
+    rgba(3, 10, 27, 0.88) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.overlay.is-title::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% 0;
+  height: 48%;
+  background: linear-gradient(155deg,
+    rgba(125, 211, 252, 0.34),
+    rgba(14, 45, 83, 0.92) 58%, #071326);
+  clip-path: polygon(
+    0 72%, 16% 34%, 27% 55%, 48% 5%,
+    68% 58%, 82% 28%, 100% 70%, 100% 100%, 0 100%
+  );
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+.overlay.is-title .modal-card {
+  position: relative;
+  z-index: 1;
+  max-width: 390px;
+  max-height: 78dvh;
+  padding: 18px 17px 16px;
+  border-radius: 25px;
+  background: linear-gradient(160deg,
+    rgba(10, 28, 58, 0.91),
+    rgba(4, 13, 31, 0.96));
+  border-color: rgba(125, 211, 252, 0.48);
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.overlay.is-title .badge-pill {
+  margin-bottom: 9px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.13);
+}
+
+.overlay.is-title .modal-card h1 {
+  margin-bottom: 7px;
+  font-size: clamp(27px, 7vw, 36px);
+  letter-spacing: 0.015em;
+}
+
+.overlay.is-title .modal-card p {
+  max-width: 290px;
+  margin: 0 auto 16px;
+  color: #dbeafe;
+  font-size: 12px;
+}
+
+.overlay.is-title .actions-col {
+  gap: 10px;
+}
+
+.overlay.is-title .btn-main {
+  min-height: 52px;
+  border-radius: 16px;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  background: linear-gradient(115deg, #6ee7b7, #38bdf8);
+  box-shadow: 0 9px 25px rgba(56, 189, 248, 0.28);
+}
+
+.overlay.is-title .btn-sub {
+  min-height: 42px;
+  border-color: rgba(186, 230, 253, 0.28);
+  background: rgba(15, 35, 65, 0.78);
+}
+
+@media (max-height: 650px) {
+  .overlay.is-title { padding-top: 8px; }
+  .overlay.is-title .modal-card { padding: 10px 14px; }
+  .overlay.is-title .modal-card p { margin-bottom: 9px; }
+  .overlay.is-title .actions-col { gap: 7px; }
+}
+
+
+/* Correção global do atributo hidden */
+[hidden] {
+  display: none !important;
+}
+
+/* Tela inicial: somente elementos essenciais */
+.overlay.is-title #ov-desc {
+  display: none !important;
+}
+
+.overlay.is-title #ov-guide,
+.overlay.is-title #ov-options,
+.overlay.is-title #ov-summary,
+.overlay.is-title #ov-reward-box,
+.overlay.is-title #ov-reward {
+  display: none !important;
+}

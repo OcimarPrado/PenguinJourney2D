@@ -135,6 +135,7 @@
      ========================================================================= */
   const SoundEngine = {
     ctx: null,
+    resumePromise: null,
     masterGain: null,
     musicGain: null,
     sfxGain: null,
@@ -167,8 +168,10 @@
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
+
         if (!this.ctx) {
           this.ctx = new AudioCtx();
+
           this.masterGain = this.ctx.createGain();
           this.masterGain.gain.value = 0.85;
           this.masterGain.connect(this.ctx.destination);
@@ -181,14 +184,38 @@
           this.sfxGain.gain.value = saveData.sfxEnabled ? 0.55 : 0.0001;
           this.sfxGain.connect(this.masterGain);
         }
-        if (this.ctx.state === "suspended") {
-          this.ctx.resume().catch(() => {});
+
+        const context = this.ctx;
+
+        if (context.state !== "running") {
+          if (!this.resumePromise) {
+            this.resumePromise = context.resume()
+              .then(() => {
+                this.resumePromise = null;
+
+                if (context.state === "running" &&
+                    saveData.musicEnabled &&
+                    !this.isPlayingMusic) {
+                  this.startMusic();
+                }
+              })
+              .catch(() => {
+                this.resumePromise = null;
+              });
+          }
+
+          // Retorna o AudioContext imediatamente.
+          // playTone() depende desse retorno síncrono.
+          return context;
         }
+
         if (saveData.musicEnabled && !this.isPlayingMusic) {
           this.startMusic();
         }
-        return this.ctx;
+
+        return context;
       } catch (_) {
+        this.resumePromise = null;
         return null;
       }
     },
@@ -210,17 +237,31 @@
     },
 
     startMusic() {
-      if (this.isPlayingMusic) return;
-      if (!this.ctx) this.unlock();
-      if (!this.ctx) return;
+      if (this.isPlayingMusic || !saveData.musicEnabled) return;
+
+      if (!this.ctx || this.ctx.state !== "running") {
+        this.unlock();
+        return;
+      }
+
       this.isPlayingMusic = true;
+
       const tick = () => {
         if (!this.isPlayingMusic || !saveData.musicEnabled) return;
+
+        if (!this.ctx || this.ctx.state !== "running") {
+          this.stopMusic();
+          this.unlock();
+          return;
+        }
+
         this.playMusicStep(this.stepIndex);
         this.stepIndex = (this.stepIndex + 1) % this.melodyNotes.length;
+
         const speedUp = Math.min(34, this.altitudeRatio * 28 + this.levelMood * 1.4);
         this.stepTimer = setTimeout(tick, Math.max(145, 195 - speedUp));
       };
+
       tick();
     },
 
@@ -1026,6 +1067,7 @@
 
   function openOverlay(mode) {
     gameState = mode;
+    overlay.classList.toggle("is-title", mode === "title");
     overlay.hidden = false;
 
     ovGuide.hidden = true;
@@ -1042,11 +1084,11 @@
     updateOptionsLabels();
 
     if (mode === "title") {
-      ovBadge.textContent = "ESCALADA ÁRTICA · 10 FASES";
+      ovBadge.textContent = "SUA AVENTURA COMEÇA AQUI";
       ovTitle.textContent = "PENGUIN ASCENT";
-      ovDesc.textContent = "Escale as 10 montanhas com 5 vidas, supere pontes de 4 blocos, pingentes e rajadas de vento e vença a foca no Cume Celestial!";
-      ovGuide.hidden = false;
-      btnPrimary.textContent = lvl.id === 1 ? "JOGAR AGORA" : `JOGAR FASE ${lvl.id} · ${lvl.name.toUpperCase()}`;
+      ovDesc.textContent = "Escale montanhas geladas. Supere desafios. Alcance o Cume Celestial.";
+      ovGuide.hidden = true;
+      btnPrimary.textContent = "JOGAR";
       btnNavPair.hidden = false;
     } else if (mode === "levels") {
       ovBadge.textContent = `DESBLOQUEADAS: ${saveData.unlockedLevel} / ${LEVELS.length}`;
@@ -1208,53 +1250,448 @@
   /* =========================================================================
      12. SIMULAÇÃO FÍSICA (INCLUINDO DEMO AO VIVO NA TELA INICIAL)
      ========================================================================= */
-  function updateDemoAttract(dt, lvl) {
-    penguin.scarfPhase += dt * 11;
-    penguin.wingAngle = penguin.vy < 0 ? -0.6 : 0.35;
 
-    let targetPlat = null;
-    for (let i = 0; i < platforms.length; i++) {
-      const p = platforms[i];
-      if (p.type === "summit") continue;
-      if (p.type === "fragile" && p.segments && !p.segments.some((s) => s.state === "intact")) continue;
-      if (p.y < penguin.y && p.y > penguin.y - 165) {
-        targetPlat = p;
-        break;
-      }
+
+
+
+
+  let demoTargetPlatform = null;
+  let demoTargetSegment = null;
+  let demoCurrentPlatform = null;
+  let demoElapsed = 0;
+  let demoLives = MAX_LIVES;
+  let demoFishCollected = 0;
+
+  function updateDemoHud() {
+    hudLivesEl.setAttribute(
+      "aria-label",
+      `${demoLives} de ${MAX_LIVES} vidas restantes`
+    );
+
+    for (let i = 0; i < heartEls.length; i++) {
+      heartEls[i].classList.toggle("lost", i >= demoLives);
+    }
+  }
+
+  function resetDemoScene() {
+    const equipped = { ...saveData.equipped };
+
+    generateLevel(currentLevelIdx);
+
+    saveData.equipped = equipped;
+    persistSave();
+
+    demoElapsed = 0;
+    demoTargetPlatform = null;
+    demoTargetSegment = null;
+    demoCurrentPlatform = platforms[0] || null;
+    demoLives = MAX_LIVES;
+    demoFishCollected = 0;
+    invulnTimer = 0;
+
+    if (demoCurrentPlatform) {
+      penguin.x =
+        demoCurrentPlatform.x + demoCurrentPlatform.width * 0.5;
+      penguin.y = demoCurrentPlatform.y - penguin.radius;
+      penguin.vy = 0;
+      penguin.facing = 1;
     }
 
-    const desiredX = targetPlat ? targetPlat.x + targetPlat.width * 0.5 : viewW * 0.5 + Math.sin(timeElapsed * 1.6) * 70;
-    penguin.x += (desiredX - penguin.x) * Math.min(1, 6.5 * dt);
-    if (desiredX - penguin.x < -2) penguin.facing = -1;
-    else if (desiredX - penguin.x > 2) penguin.facing = 1;
+    updateDemoHud();
+    cameraY = 0;
+  }
 
-    const prevY = penguin.y;
-    penguin.vy = Math.min(820, penguin.vy + lvl.gravity * dt);
-    penguin.y += penguin.vy * dt;
+  function updateDemoAttract(dt, lvl) {
+    demoElapsed += dt;
 
-    if (penguin.vy >= 0) {
-      for (let i = 0; i < platforms.length; i++) {
-        const p = platforms[i];
-        if (p.type === "summit") continue;
-        if (prevY + penguin.radius <= p.y + 12 && penguin.y + penguin.radius >= p.y) {
-          if (penguin.x + penguin.radius * 0.6 >= p.x && penguin.x - penguin.radius * 0.6 <= p.x + p.width) {
-            penguin.y = p.y - penguin.radius;
-            penguin.vy = lvl.jumpImpulse;
-            p.bounce = 1;
-            break;
+    if (demoElapsed >= 15) {
+      resetDemoScene();
+      return;
+    }
+
+    penguin.squashX = 1;
+    penguin.squashY = 1;
+    penguin.scarfPhase += dt * 7;
+    penguin.wingAngle = penguin.vy < 0 ? -0.5 : 0.25;
+
+    // Plataformas vermelhas: quebram e caem como na partida real.
+    for (const p of platforms) {
+      if (p.type !== "fragile" || !p.segments) continue;
+
+      for (const seg of p.segments) {
+        if (seg.state === "shaking") {
+          seg.timer -= dt;
+
+          if (seg.timer <= 0) {
+            seg.state = "falling";
+            seg.fallVy = 95;
+
+            spawnParticles(
+              p.x + (seg.index + 0.5) * (p.width / 4),
+              p.y + 8,
+              "#fda4af",
+              9,
+              0.9
+            );
+          }
+        } else if (seg.state === "falling") {
+          seg.fallVy += 920 * dt;
+          seg.fallY += seg.fallVy * dt;
+
+          if (p.y + seg.fallY > cameraY + viewH + 80) {
+            seg.state = "gone";
           }
         }
       }
     }
 
-    const climbed = Math.max(0, startFloorY - (penguin.y + penguin.radius));
-    if (climbed > maxClimbedPx) maxClimbedPx = climbed;
+    // Invulnerabilidade visual da demonstração.
+    if (invulnTimer > 0) {
+      invulnTimer = Math.max(0, invulnTimer - dt);
+    }
 
-    const desiredCamY = Math.min(0, penguin.y - viewH * 0.45);
-    if (desiredCamY < cameraY) cameraY += (desiredCamY - cameraY) * Math.min(1, 8 * dt);
+    // Atualiza os peixes e verifica a coleta.
+    for (const f of fishes) {
+      if (f.collected) continue;
 
-    if (penguin.y > cameraY + viewH + 60 || penguin.y < summitWorldY + 180) {
-      generateLevel(currentLevelIdx);
+      f.bob += dt * 3.8;
+
+      const fishY = f.y + Math.sin(f.bob) * 4;
+      const distance = Math.hypot(
+        penguin.x - f.x,
+        penguin.y - fishY
+      );
+
+      if (distance <= penguin.radius + f.r + 5) {
+        f.collected = true;
+        demoFishCollected++;
+
+        spawnParticles(f.x, fishY, "#facc15", 12, 1);
+        addPopup(
+          f.x,
+          fishY - 12,
+          `+${50 * Math.min(5, demoFishCollected)}`,
+          "#facc15"
+        );
+
+        SoundEngine.playFish(
+          Math.min(5, demoFishCollected)
+        );
+      }
+    }
+
+    // Atualiza as pontas de gelo e verifica colisões.
+    for (const ic of icicles) {
+      if (ic.plat) {
+        ic.x = ic.plat.x + ic.offsetX;
+        ic.y = ic.plat.y + ic.plat.height + 11;
+      }
+
+      if (ic.hit) continue;
+
+      const touching =
+        Math.abs(penguin.x - ic.x) <
+          penguin.radius + ic.w * 0.42 &&
+        Math.abs(penguin.y - ic.y) <
+          penguin.radius + ic.h * 0.42;
+
+      if (touching) {
+        ic.hit = true;
+
+        if (invulnTimer <= 0) {
+          demoLives = Math.max(0, demoLives - 1);
+          invulnTimer = 1.5;
+
+          screenShake = 0.25;
+
+          spawnParticles(
+            penguin.x,
+            penguin.y,
+            "#fb7185",
+            20,
+            1.2
+          );
+
+          addPopup(
+            penguin.x,
+            penguin.y - 25,
+            "−1 VIDA",
+            "#fb7185"
+          );
+
+          SoundEngine.playLifeLost();
+          updateDemoHud();
+
+          if (demoLives === 0) {
+            addPopup(
+              penguin.x,
+              penguin.y - 55,
+              "VIDAS RESTAURADAS!",
+              "#facc15"
+            );
+
+            demoLives = MAX_LIVES;
+            updateDemoHud();
+          }
+        }
+      }
+    }
+
+    // Inicializa sobre a plataforma de partida.
+    if (!demoCurrentPlatform) {
+      demoCurrentPlatform = platforms[0] || null;
+
+      if (!demoCurrentPlatform) return;
+
+      penguin.x =
+        demoCurrentPlatform.x + demoCurrentPlatform.width * 0.5;
+      penguin.y = demoCurrentPlatform.y - penguin.radius;
+      penguin.vy = 0;
+    }
+
+    // Escolhe um trampolim alcançável.
+    if (!demoTargetPlatform) {
+      const jumpHeight =
+        (lvl.jumpImpulse * lvl.jumpImpulse) / (2 * lvl.gravity);
+
+      let best = null;
+      let bestScore = Infinity;
+
+      let selectedSegment = null;
+
+      for (const p of platforms) {
+        if (p === demoCurrentPlatform || p.type === "summit") continue;
+
+        const verticalGap = demoCurrentPlatform.y - p.y;
+
+        if (
+          verticalGap < 30 ||
+          verticalGap > jumpHeight * 0.88
+        ) continue;
+
+        let targetX = p.x + p.width * 0.5;
+        let candidateSegment = null;
+
+        if (p.type === "fragile" && p.segments) {
+          const intactSegments = p.segments.filter(
+            seg => seg.state === "intact"
+          );
+
+          if (!intactSegments.length) continue;
+
+          intactSegments.sort((a, b) => {
+            const ax = p.x + (a.index + 0.5) * (p.width / 4);
+            const bx = p.x + (b.index + 0.5) * (p.width / 4);
+            return Math.abs(ax - penguin.x) - Math.abs(bx - penguin.x);
+          });
+
+          candidateSegment = intactSegments[0];
+          targetX =
+            p.x + (candidateSegment.index + 0.5) * (p.width / 4);
+        }
+
+        const horizontalGap = Math.abs(targetX - penguin.x);
+        if (horizontalGap > 220) continue;
+
+        const score =
+          horizontalGap +
+          Math.abs(verticalGap - jumpHeight * 0.58) * 0.30;
+
+        if (score < bestScore) {
+          bestScore = score;
+          best = p;
+          selectedSegment = candidateSegment;
+        }
+      }
+
+      if (!best) {
+        resetDemoScene();
+        return;
+      }
+
+      demoTargetPlatform = best;
+      demoTargetSegment = selectedSegment;
+      penguin.y = demoCurrentPlatform.y - penguin.radius;
+
+      // O trampolim amarelo aplica o impulso especial.
+      penguin.vy = demoCurrentPlatform.type === "spring"
+        ? lvl.springImpulse
+        : lvl.jumpImpulse;
+      demoCurrentPlatform.bounce = 1;
+    }
+
+    // Deslocamento horizontal em direção ao destino.
+    if (demoTargetPlatform) {
+      const targetX =
+        demoTargetPlatform.x + demoTargetPlatform.width * 0.5;
+      const dx = targetX - penguin.x;
+      const speed = 270;
+
+      penguin.x += Math.max(
+        -speed * dt,
+        Math.min(speed * dt, dx)
+      );
+
+      if (Math.abs(dx) > 3) {
+        penguin.facing = dx < 0 ? -1 : 1;
+      }
+    }
+
+    // Física do salto.
+    const previousBottom = penguin.y + penguin.radius;
+
+    penguin.vy = Math.min(
+      820,
+      penguin.vy + lvl.gravity * dt
+    );
+
+    penguin.y += penguin.vy * dt;
+
+    // Aterrissa na primeira plataforma encontrada durante a descida.
+    if (penguin.vy >= 0) {
+      const currentBottom = penguin.y + penguin.radius;
+      const footLeft = penguin.x - penguin.radius * 0.6;
+      const footRight = penguin.x + penguin.radius * 0.6;
+
+      let landedPlatform = null;
+      let landedSegment = null;
+
+      for (const p of platforms) {
+        if (p.type === "summit") continue;
+
+        const crossed =
+          previousBottom <= p.y + 8 &&
+          currentBottom >= p.y;
+
+        if (!crossed) continue;
+
+        const overlaps =
+          footRight >= p.x &&
+          footLeft <= p.x + p.width;
+
+        if (!overlaps) continue;
+
+        let candidateSegment = null;
+
+        if (p.type === "fragile" && p.segments) {
+          const segW = p.width / 4;
+
+          candidateSegment = p.segments.find((seg) => {
+            if (seg.state !== "intact" && seg.state !== "shaking") {
+              return false;
+            }
+
+            const segLeft = p.x + seg.index * segW;
+            const segRight = segLeft + segW;
+
+            return footRight >= segLeft && footLeft <= segRight;
+          });
+
+          if (!candidateSegment) continue;
+        }
+
+        // Menor coordenada Y = plataforma mais alta encontrada.
+        if (!landedPlatform || p.y < landedPlatform.y) {
+          landedPlatform = p;
+          landedSegment = candidateSegment;
+        }
+      }
+
+      if (landedPlatform) {
+        const p = landedPlatform;
+
+        penguin.y = p.y - penguin.radius;
+        penguin.vy = 0;
+
+        p.bounce = 1;
+        demoCurrentPlatform = p;
+
+        if (p.type === "fragile" && landedSegment) {
+          if (landedSegment.state === "intact") {
+            landedSegment.state = "shaking";
+            landedSegment.timer = 0.35;
+
+            SoundEngine.playIceCrack();
+
+            spawnParticles(
+              p.x + (landedSegment.index + 0.5) * (p.width / 4),
+              p.y,
+              "#fecdd3",
+              8,
+              0.8
+            );
+          } else {
+            SoundEngine.playJump();
+          }
+        } else if (p.type === "spring") {
+          penguin.squashX = 0.68;
+          penguin.squashY = 1.38;
+
+          SoundEngine.playSpring();
+          spawnParticles(penguin.x, p.y, "#facc15", 16, 1.15);
+        } else {
+          penguin.squashX = 0.76;
+          penguin.squashY = 1.28;
+
+          SoundEngine.playJump();
+          spawnParticles(penguin.x, p.y, "#bae6fd", 7, 0.75);
+        }
+
+        demoTargetPlatform = null;
+        demoTargetSegment = null;
+      }
+    }
+
+    // Atualiza partículas e textos flutuantes.
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 280 * dt;
+      pt.life -= dt;
+
+      if (pt.life <= 0) {
+        particles.splice(i, 1);
+      }
+    }
+
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pp = popups[i];
+
+      pp.y += pp.vy * dt;
+      pp.life -= dt;
+
+      if (pp.life <= 0) {
+        popups.splice(i, 1);
+      }
+    }
+
+    // Câmera acompanha a subida.
+    const desiredCamY = Math.min(
+      0,
+      penguin.y - viewH * 0.45
+    );
+
+    if (desiredCamY < cameraY) {
+      cameraY +=
+        (desiredCamY - cameraY) * Math.min(1, 5 * dt);
+    }
+
+    const climbed = Math.max(
+      0,
+      startFloorY - (penguin.y + penguin.radius)
+    );
+
+    if (climbed > maxClimbedPx) {
+      maxClimbedPx = climbed;
+    }
+
+    if (
+      penguin.y > cameraY + viewH + 60 ||
+      penguin.y < summitWorldY + 180
+    ) {
+      resetDemoScene();
     }
   }
 
@@ -1883,6 +2320,86 @@
     }
   }
 
+  function drawPenguin(x = penguin.x, y = penguin.y, displayScale = 1, idle = false) {
+    ctx.save();
+    const idleBob = idle ? Math.sin(timeElapsed * 1.3) * 1.2 : 0;
+    const facing = idle ? 1 : penguin.facing;
+    const squashX = gameState === "title" || idle ? 1 : penguin.squashX;
+    const squashY = gameState === "title" || idle ? 1 : penguin.squashY;
+    ctx.translate(x, y + idleBob);
+    ctx.scale(facing * squashX * displayScale, squashY * displayScale);
+    if (invulnTimer > 0 && Math.floor(timeElapsed * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+    }
+
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.ellipse(-6, 15, 6, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, 15, 6, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.ellipse(2.5, 2, 10.5, 13.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.ellipse(-8, 2, 4.6, 10.5, idle ? Math.sin(timeElapsed * 1.1) * 0.04 : penguin.wingAngle, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.roundRect(-12, -6, 24, 5, 2.5);
+    ctx.fill();
+    const scarfFlutter = Math.sin(idle ? timeElapsed * 1.4 : penguin.scarfPhase) * (idle ? 1.2 : 3.5);
+    ctx.beginPath();
+    ctx.roundRect(-20, -5 + scarfFlutter * 0.45, 10, 4.5, 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(6.5, -10, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!penguin.blinking) {
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.arc(7.8, -10, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = "#090d16";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(3.8, -10);
+      ctx.lineTo(9.8, -10);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.moveTo(11, -8);
+    ctx.lineTo(19.5, -5.5);
+    ctx.lineTo(11, -3);
+    ctx.closePath();
+    ctx.fill();
+
+    if (activeShield) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   /* =========================================================================
      14. RENDERIZAÇÃO GERAL DO CENÁRIO, PLATAFORMAS, ARMADILHAS E PINGUIM
      ========================================================================= */
@@ -2150,79 +2667,7 @@
       drawPredatorSeal();
     }
 
-    ctx.save();
-    ctx.translate(penguin.x, penguin.y);
-    ctx.scale(penguin.facing * penguin.squashX, penguin.squashY);
-    if (invulnTimer > 0 && Math.floor(timeElapsed * 16) % 2 === 0) {
-      ctx.globalAlpha = 0.5;
-    }
-
-    ctx.fillStyle = "#f97316";
-    ctx.beginPath();
-    ctx.ellipse(-6, 15, 6, 3.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(6, 15, 6, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 15, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#f8fafc";
-    ctx.beginPath();
-    ctx.ellipse(2.5, 2, 10.5, 13.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#1e293b";
-    ctx.beginPath();
-    ctx.ellipse(-8, 2, 4.6, 10.5, penguin.wingAngle, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#fb7185";
-    ctx.beginPath();
-    ctx.roundRect(-12, -6, 24, 5, 2.5);
-    ctx.fill();
-    const scarfFlutter = Math.sin(penguin.scarfPhase) * 3.5;
-    ctx.beginPath();
-    ctx.roundRect(-20, -5 + scarfFlutter * 0.45, 10, 4.5, 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(6.5, -10, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (!penguin.blinking) {
-      ctx.fillStyle = "#090d16";
-      ctx.beginPath();
-      ctx.arc(7.8, -10, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = "#090d16";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(3.8, -10);
-      ctx.lineTo(9.8, -10);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = "#facc15";
-    ctx.beginPath();
-    ctx.moveTo(11, -8);
-    ctx.lineTo(19.5, -5.5);
-    ctx.lineTo(11, -3);
-    ctx.closePath();
-    ctx.fill();
-
-    if (activeShield) {
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 23, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.restore();
+    drawPenguin();
 
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
@@ -2275,6 +2720,26 @@
       SoundEngine.startMusic();
     }
   });
+
+  function unlockAudioOnFirstInteraction() {
+    const result = SoundEngine.unlock();
+
+    const removeListeners = () => {
+      if (SoundEngine.ctx && SoundEngine.ctx.state === "running") {
+        document.removeEventListener("pointerdown", unlockAudioOnFirstInteraction, true);
+        document.removeEventListener("keydown", unlockAudioOnFirstInteraction, true);
+      }
+    };
+
+    if (result && typeof result.then === "function") {
+      result.then(removeListeners);
+    } else {
+      removeListeners();
+    }
+  }
+
+  document.addEventListener("pointerdown", unlockAudioOnFirstInteraction, true);
+  document.addEventListener("keydown", unlockAudioOnFirstInteraction, true);
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
