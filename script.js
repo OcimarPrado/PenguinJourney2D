@@ -491,6 +491,7 @@
      PERFIL DO JOGADOR — IDENTIDADE LOCAL INDEPENDENTE DO PROGRESSO
      ========================================================================= */
   const profileScreen = document.getElementById("profile-screen");
+  const profileIntroVideo = document.getElementById("profile-intro-video");
   const profileForm = document.getElementById("profile-form");
   const profileNickname = document.getElementById("profile-nickname");
   const profileCountrySearch = document.getElementById("profile-country-search");
@@ -659,24 +660,65 @@
     if (!profileScreen) return;
 
     profileScreen.hidden = false;
+    profileScreen.classList.remove("profile-video-playing", "profile-video-fallback");
     profileProgressFill.style.width = "0%";
     profileProgressFill.dataset.complete = "false";
 
-    if (savedPlayerProfile) {
-      profileForm.hidden = true;
-      profileLoadingText.textContent = "Carregando seu perfil...";
-    } else {
-      profileForm.hidden = true;
-      profileLoadingText.textContent = "Preparando sua jornada...";
-    }
+    profileForm.hidden = true;
+    profileLoadingText.textContent = savedPlayerProfile
+      ? "Carregando seu perfil..."
+      : "Preparando sua jornada...";
 
     const startTime = performance.now();
-    const duration = 10000;
+    const fallbackDuration = 8043;
+    let videoPlaying = false;
+
+    if (profileIntroVideo) {
+      profileIntroVideo.pause();
+      profileIntroVideo.currentTime = 0;
+
+      profileIntroVideo.addEventListener("error", () => {
+        videoPlaying = false;
+        profileScreen.classList.remove("profile-video-playing");
+        profileScreen.classList.add("profile-video-fallback");
+      }, { once: true });
+
+      const playAttempt = profileIntroVideo.play();
+
+      if (playAttempt && typeof playAttempt.then === "function") {
+        playAttempt.then(() => {
+          videoPlaying = true;
+          profileScreen.classList.remove("profile-video-fallback");
+          profileScreen.classList.add("profile-video-playing");
+        }).catch(() => {
+          videoPlaying = false;
+          profileScreen.classList.remove("profile-video-playing");
+          profileScreen.classList.add("profile-video-fallback");
+        });
+      } else {
+        videoPlaying = true;
+        profileScreen.classList.add("profile-video-playing");
+      }
+    } else {
+      profileScreen.classList.add("profile-video-fallback");
+    }
 
     function updateLoading(now) {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const percent = Math.floor(progress * 100);
+      let progress;
 
+      if (
+        videoPlaying &&
+        profileIntroVideo &&
+        Number.isFinite(profileIntroVideo.duration) &&
+        profileIntroVideo.duration > 0
+      ) {
+        progress = Math.min(1, profileIntroVideo.currentTime / profileIntroVideo.duration);
+        if (profileIntroVideo.ended) progress = 1;
+      } else {
+        progress = Math.min(1, (now - startTime) / fallbackDuration);
+      }
+
+      const percent = Math.floor(progress * 100);
       profileProgressFill.style.width = percent + "%";
       profileLoadingPercent.textContent = percent + "%";
 
@@ -687,6 +729,8 @@
 
       profileProgressFill.dataset.complete = "true";
       profileLoadingText.textContent = "Sua jornada está pronta!";
+
+      if (profileIntroVideo) profileIntroVideo.pause();
 
       if (savedPlayerProfile) {
         profileScreen.hidden = true;

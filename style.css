@@ -1664,3 +1664,157 @@
     overflow-y: auto;
   }
 }
+
+
+/* VÍDEO DE ABERTURA DO PERFIL */
+.profile-intro-video {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  background: #bceafa;
+  pointer-events: none;
+}
+
+.profile-screen.profile-video-playing #profile-scene-canvas {
+  display: none;
+}
+
+.profile-screen.profile-video-fallback .profile-intro-video {
+  display: none;
+}
+
+.profile-screen.profile-video-fallback #profile-scene-canvas {
+  display: block;
+}
+
+
+/* =========================================
+   TELA DE PERFIL — VISUAL CLEAN
+========================================= */
+.profile-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top))
+           14px
+           max(14px, env(safe-area-inset-bottom));
+  background: #fff !important;
+}
+
+.profile-intro-video {
+  background: #fff !important;
+  object-fit: contain;
+  object-position: center 35%;
+}
+
+.profile-card {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  width: calc(100% + 28px);
+  box-sizing: border-box;
+  margin: auto -14px 0;
+  padding: 12px 14px 8px;
+  border: 0;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-align: center;
+}
+
+.profile-card h1 {
+  margin: 0;
+  color: #173b58;
+  font-size: clamp(25px, 7vw, 32px);
+  font-weight: 950;
+  letter-spacing: -0.05em;
+}
+
+.profile-kicker,
+.profile-description,
+.profile-footer {
+  display: none !important;
+}
+
+.profile-loading {
+  margin: 10px 0 0;
+  text-align: left;
+}
+
+.profile-loading-label {
+  justify-content: flex-end;
+  margin-bottom: 5px;
+  color: #31566f;
+}
+
+.profile-loading-label span {
+  display: none;
+}
+
+.profile-loading-label strong {
+  color: #087eaf;
+}
+
+.profile-progress-track {
+  height: 8px;
+  border: 0;
+  background: #e8f1f5;
+}
+
+.profile-progress-fill {
+  background: linear-gradient(90deg, #29a9d8, #087eaf);
+  box-shadow: none;
+}
+
+.profile-form {
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.profile-form-heading {
+  margin: 0 0 5px;
+  color: #173b58;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.profile-form label {
+  margin-top: 3px;
+  color: #315c76;
+}
+
+.profile-form input {
+  border-color: #d4e2e9;
+  background: #fff;
+  color: #173b58;
+}
+
+.profile-form input::placeholder {
+  color: #829cad;
+}
+
+@media (max-height: 700px) {
+  .profile-card {
+    margin-top: auto;
+    padding: 10px 12px 6px;
+  }
+
+  .profile-form {
+    gap: 5px;
+    margin-top: 8px;
+  }
+}

@@ -26,6 +26,17 @@
 
   <!-- Tela inicial de carregamento e perfil do jogador -->
   <section class="profile-screen" id="profile-screen" aria-label="Perfil do jogador">
+    <video
+      class="profile-intro-video"
+      id="profile-intro-video"
+      autoplay
+      muted
+      playsinline
+      preload="auto"
+      aria-hidden="true"
+    >
+      <source src="assets/videos/intro.mp4" type="video/mp4">
+    </video>
     <canvas id="profile-scene-canvas" aria-hidden="true"></canvas>
     <div class="profile-scenery" id="profile-scenery" aria-hidden="true">
       <svg class="profile-landscape" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
@@ -132,9 +143,7 @@
     </div>
 
     <div class="profile-card">
-      <span class="profile-kicker">PREPARE-SE PARA A AVENTURA</span>
       <h1>PENGUIN ASCENT</h1>
-      <p class="profile-description">Sua jornada pelas 10 montanhas começa aqui.</p>
 
       <div class="profile-loading">
         <div class="profile-loading-label">
@@ -147,6 +156,7 @@
       </div>
 
       <div class="profile-form" id="profile-form">
+        <p class="profile-form-heading">ENTRE COM SEUS DADOS</p>
         <label for="profile-nickname">SEU APELIDO</label>
         <input
           type="text"
@@ -180,8 +190,6 @@
           CONTINUAR
         </button>
       </div>
-
-      <p class="profile-footer">SEU PERFIL FICARÁ SALVO NESTE DISPOSITIVO</p>
     </div>
   </section>
 
