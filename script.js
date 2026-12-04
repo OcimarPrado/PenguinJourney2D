@@ -36,6 +36,7 @@
      3. PERSISTÊNCIA LOCAL (PROGRESSO, CRISTAIS, ITENS, TEMPOS E SENSOR)
      ========================================================================= */
   const STORAGE_KEY = "penguin_ascent_ptbr_v5";
+  const PROFILE_STORAGE_KEY = "penguin_ascent_player_profile_v1";
   const MAX_LIVES = 5;
 
   function loadSave() {
@@ -45,6 +46,10 @@
       bestHeights: {},
       bestStars: {},
       bestTimes: {},
+      bestScores: {},
+      perfectFishRewardsClaimed: {},
+      totalScore: 0,
+      scoreRemainder: 0,
       equipped: {
         shield: false,
         spring: false,
@@ -66,6 +71,17 @@
         bestHeights: d.bestHeights && typeof d.bestHeights === "object" ? d.bestHeights : {},
         bestStars: d.bestStars && typeof d.bestStars === "object" ? d.bestStars : {},
         bestTimes: d.bestTimes && typeof d.bestTimes === "object" ? d.bestTimes : {},
+        bestScores: d.bestScores && typeof d.bestScores === "object" ? d.bestScores : {},
+        perfectFishRewardsClaimed: (() => {
+          const claimed = d.perfectFishRewardsClaimed &&
+            typeof d.perfectFishRewardsClaimed === "object"
+            ? { ...d.perfectFishRewardsClaimed }
+            : {};
+          if (d.perfectFishRewardClaimed) claimed["1"] = true;
+          return claimed;
+        })(),
+        totalScore: Math.max(0, Math.floor(Number(d.totalScore) || 0)),
+        scoreRemainder: Math.max(0, Math.floor(Number(d.scoreRemainder) || 0)) % 1000,
         equipped: {
           shield: Boolean(d.equipped && d.equipped.shield),
           spring: Boolean(d.equipped && d.equipped.spring),
@@ -82,8 +98,15 @@
     }
   }
 
-  // Reset solicitado pelo jogador: executa uma única vez por endereço.
-  if (new URLSearchParams(window.location.search).get("reset-progress") === "1") {
+  // Reset de testes: apaga progresso e perfil. Não usar como reset de produção.
+  const resetParams = new URLSearchParams(window.location.search);
+
+  if (resetParams.get("reset-test") === "1") {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PROFILE_STORAGE_KEY);
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } else if (resetParams.get("reset-progress") === "1") {
+    // Reset normal: preserva a identidade do jogador.
     localStorage.removeItem(STORAGE_KEY);
     window.history.replaceState({}, document.title, window.location.pathname);
   }
@@ -405,6 +428,7 @@
   const hudHeight = document.getElementById("hud-height");
   const hudTime = document.getElementById("hud-time");
   const hudCrystals = document.getElementById("hud-crystals");
+  const hudScore = document.getElementById("hud-score");
   const hudLivesEl = document.getElementById("hud-lives");
   const heartEls = Array.from(hudLivesEl.querySelectorAll(".heart-icon"));
   const altitudeProgress = document.getElementById("altitude-progress");
@@ -442,6 +466,15 @@
   const sumHeight = document.getElementById("sum-height");
   const sumTime = document.getElementById("sum-time");
   const sumScore = document.getElementById("sum-score");
+  const sumTotalChip = document.getElementById("sum-total-chip");
+  const sumTotalScore = document.getElementById("sum-total-score");
+  const sumBestScore = document.getElementById("sum-best-score");
+
+  const ovFishResult = document.getElementById("ov-fish-result");
+  const fishResultCount = document.getElementById("fish-result-count");
+  const fishProgressFill = document.getElementById("fish-progress-fill");
+  const fishResultStars = document.getElementById("fish-result-stars");
+  const fishResultBonus = document.getElementById("fish-result-bonus");
 
   const btnPrimary = document.getElementById("btn-primary");
   const btnReward = document.getElementById("btn-reward");
@@ -453,6 +486,218 @@
   const optSensor = document.getElementById("opt-sensor");
   const optSensitivity = document.getElementById("opt-sensitivity");
   const optPad = document.getElementById("opt-pad");
+
+  /* =========================================================================
+     PERFIL DO JOGADOR — IDENTIDADE LOCAL INDEPENDENTE DO PROGRESSO
+     ========================================================================= */
+  const profileScreen = document.getElementById("profile-screen");
+  const profileForm = document.getElementById("profile-form");
+  const profileNickname = document.getElementById("profile-nickname");
+  const profileCountrySearch = document.getElementById("profile-country-search");
+  const profileCountryResults = document.getElementById("profile-country-results");
+  const profileCountryFlag = document.getElementById("profile-country-flag");
+  const profileCountryName = document.getElementById("profile-country-name");
+  const profileLoadingText = document.getElementById("profile-loading-text");
+  const profileLoadingPercent = document.getElementById("profile-loading-percent");
+  const profileProgressFill = document.getElementById("profile-progress-fill");
+  const profileContinue = document.getElementById("profile-continue");
+  const profileError = document.getElementById("profile-error");
+
+  const COUNTRY_CODES = (
+    "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+    "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+    "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO " +
+    "JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ " +
+    "MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA " +
+    "RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO " +
+    "TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
+  ).split(/\s+/);
+
+  const countryDisplayNames = new Intl.DisplayNames(["pt-BR"], { type: "region" });
+  const COUNTRIES = COUNTRY_CODES
+    .map(code => ({ code, name: countryDisplayNames.of(code) || code }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+
+  let selectedCountry = null;
+  let savedPlayerProfile = loadPlayerProfile();
+
+  function loadPlayerProfile() {
+    try {
+      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (!raw) return null;
+
+      const profile = JSON.parse(raw);
+      if (
+        !profile ||
+        typeof profile.id !== "string" ||
+        typeof profile.nickname !== "string" ||
+        typeof profile.countryCode !== "string" ||
+        !/^[A-Z]{2}$/.test(profile.countryCode)
+      ) {
+        return null;
+      }
+
+      return profile;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function createPlayerId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+
+    return "pa-" + Date.now().toString(36) + "-" +
+      Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+
+  function countryFlag(code) {
+    return String.fromCodePoint(
+      ...code.toUpperCase().split("").map(char => 127397 + char.charCodeAt(0))
+    );
+  }
+
+  function normalizeCountrySearch(value) {
+    return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  }
+
+  function showProfileError(message) {
+    profileError.textContent = message;
+    profileError.hidden = !message;
+  }
+
+  function updateProfileContinue() {
+    const nickname = profileNickname.value.trim();
+    const validNickname = /^[\p{L}\p{N}_-]{3,16}$/u.test(nickname);
+
+    profileContinue.disabled = !(
+      profileProgressFill.dataset.complete === "true" &&
+      validNickname &&
+      selectedCountry
+    );
+  }
+
+  function renderCountryResults() {
+    const query = normalizeCountrySearch(profileCountrySearch.value);
+    const matches = COUNTRIES
+      .filter(country => {
+        const name = normalizeCountrySearch(country.name);
+        return !query || name.includes(query) || country.code.toLowerCase().includes(query);
+      })
+      .slice(0, 12);
+
+    profileCountryResults.replaceChildren();
+
+    matches.forEach(country => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "profile-country-option";
+      option.innerHTML = `<span>${countryFlag(country.code)}</span><span>${country.name}</span>`;
+      option.addEventListener("click", () => {
+        selectedCountry = country;
+        profileCountryFlag.textContent = countryFlag(country.code);
+        profileCountryName.textContent = country.name;
+        profileCountrySearch.value = country.name;
+        profileCountryResults.hidden = true;
+        showProfileError("");
+        updateProfileContinue();
+      });
+      profileCountryResults.appendChild(option);
+    });
+
+    profileCountryResults.hidden = matches.length === 0;
+  }
+
+  profileCountrySearch.addEventListener("input", () => {
+    selectedCountry = null;
+    profileCountryFlag.textContent = "🌎";
+    profileCountryName.textContent = "Selecione seu país";
+    renderCountryResults();
+    updateProfileContinue();
+  });
+
+  profileCountrySearch.addEventListener("focus", renderCountryResults);
+
+  profileNickname.addEventListener("input", () => {
+    showProfileError("");
+    updateProfileContinue();
+  });
+
+  profileContinue.addEventListener("click", () => {
+    if (profileContinue.disabled || !selectedCountry) return;
+
+    const nickname = profileNickname.value.trim();
+    if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(nickname)) {
+      showProfileError("Use de 3 a 16 caracteres: letras, números, _ ou -.");
+      return;
+    }
+
+    const profile = {
+      id: createPlayerId(),
+      nickname,
+      countryCode: selectedCountry.code,
+      countryName: selectedCountry.name
+    };
+
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+      savedPlayerProfile = profile;
+      profileScreen.hidden = true;
+    } catch (_) {
+      showProfileError("Não foi possível salvar seu perfil neste dispositivo.");
+    }
+  });
+
+  function startProfileScreen() {
+    if (!profileScreen) return;
+
+    profileScreen.hidden = false;
+    profileProgressFill.style.width = "0%";
+    profileProgressFill.dataset.complete = "false";
+
+    if (savedPlayerProfile) {
+      profileForm.hidden = true;
+      profileLoadingText.textContent = "Carregando seu perfil...";
+    } else {
+      profileForm.hidden = true;
+      profileLoadingText.textContent = "Preparando sua jornada...";
+    }
+
+    const startTime = performance.now();
+    const duration = 10000;
+
+    function updateLoading(now) {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const percent = Math.floor(progress * 100);
+
+      profileProgressFill.style.width = percent + "%";
+      profileLoadingPercent.textContent = percent + "%";
+
+      if (progress < 1) {
+        requestAnimationFrame(updateLoading);
+        return;
+      }
+
+      profileProgressFill.dataset.complete = "true";
+      profileLoadingText.textContent = "Sua jornada está pronta!";
+
+      if (savedPlayerProfile) {
+        profileScreen.hidden = true;
+      } else {
+        profileForm.hidden = false;
+        updateProfileContinue();
+      }
+    }
+
+    requestAnimationFrame(updateLoading);
+  }
 
   let viewW = 390;
   let viewH = 740;
@@ -493,6 +738,11 @@
   let totalFishInLevel = 0;
   let fishCombo = 0;
   let comboTimer = 0;
+  let levelCompletionHandled = false;
+
+  // Estado da animação de transferência da pontuação.
+  let scoreTransferAnimation = null;
+  const SCORE_TRANSFER_DURATION = 5000;
 
   let activeShield = false;
   let activeMagnet = false;
@@ -988,7 +1238,7 @@
      10. RECOMPENSA DA FASE, LOJA RÁPIDA PARA PRÓXIMA FASE E TELAS
      ========================================================================= */
   function renderShopItems() {
-    rewardGainLabel.textContent = `🎁 RECOMPENSA: +${LEVELS[currentLevelIdx].rewardCrystals} 💎`;
+    rewardGainLabel.textContent = "💎 1.000 PONTOS = 1 DIAMANTE";
     rewardWalletLabel.textContent = `SALDO: ${saveData.crystals} 💎`;
     shopGrid.innerHTML = "";
 
@@ -1101,6 +1351,46 @@
 
   let returnStateAfterSubmenu = "title";
 
+  function animateScoreTransfer() {
+    if (!scoreTransferAnimation) return;
+
+    const animation = scoreTransferAnimation;
+    animation.startedAt = performance.now();
+
+    sumTotalChip.hidden = false;
+
+    sumScore.textContent = animation.levelScore.toLocaleString("pt-BR");
+    sumTotalScore.textContent = animation.totalBefore.toLocaleString("pt-BR");
+
+    function updateTransfer(now) {
+      if (scoreTransferAnimation !== animation) return;
+      if (gameState !== "level_clear" && gameState !== "victory") return;
+
+      const elapsed = now - animation.startedAt;
+      const progress = Math.min(1, elapsed / SCORE_TRANSFER_DURATION);
+
+      // Suaviza o movimento sem alterar a soma real.
+      const easedProgress = 1 - Math.pow(1 - progress, 3);
+
+      const transferred = Math.round(animation.levelScore * easedProgress);
+      const remaining = animation.levelScore - transferred;
+      const accumulated = animation.totalBefore + transferred;
+
+      sumScore.textContent = remaining.toLocaleString("pt-BR");
+      sumTotalScore.textContent = accumulated.toLocaleString("pt-BR");
+
+      if (progress < 1) {
+        requestAnimationFrame(updateTransfer);
+      } else {
+        sumScore.textContent = "0";
+        sumTotalScore.textContent = animation.totalAfter.toLocaleString("pt-BR");
+        scoreTransferAnimation = null;
+      }
+    }
+
+    requestAnimationFrame(updateTransfer);
+  }
+
   function openOverlay(mode) {
     gameState = mode;
     overlay.classList.toggle("is-title", mode === "title");
@@ -1111,7 +1401,10 @@
     ovLevels.hidden = true;
     ovOptions.hidden = true;
     ovSummary.hidden = true;
+    sumBestScore.parentElement.hidden = true;
+    sumTotalChip.hidden = true;
     ovRewardBox.hidden = true;
+    ovFishResult.hidden = true;
     btnReward.hidden = true;
     btnNavPair.hidden = true;
     btnRestart.hidden = true;
@@ -1154,14 +1447,50 @@
       btnRestart.hidden = false;
     } else if (mode === "level_clear") {
       const stars = calculateLevelStars();
-      ovBadge.textContent = `FASE ${lvl.id} CONCLUÍDA · ${"★".repeat(stars)}`;
+      const fishPercent = totalFishInLevel > 0
+        ? Math.floor((fishCount / totalFishInLevel) * 100)
+        : 0;
+      const perfectFishRun = lvl.id === 1 &&
+        totalFishInLevel > 0 &&
+        fishCount >= totalFishInLevel;
+
+      ovBadge.textContent = `FASE ${lvl.id} CONCLUÍDA · ${"★".repeat(stars)}${perfectFishRun ? " · 💎" : ""}`;
       ovTitle.textContent = "CUME ALCANÇADO!";
-      ovDesc.textContent = `Tempo na fase: ${formatStopwatch(elapsedTimeSec)}. Equipe itens para ${LEVELS[currentLevelIdx + 1].name}!`;
+      ovDesc.textContent = lvl.id === 1
+        ? `Peixes coletados: ${fishCount}/${totalFishInLevel} (${fishPercent}%). ${perfectFishRun ? "Coleta perfeita! Bônus de 1 diamante registrado." : "Colete mais peixes para conquistar até 3 estrelas."}`
+        : `Tempo na fase: ${formatStopwatch(elapsedTimeSec)}. Equipe itens para ${LEVELS[currentLevelIdx + 1].name}!`;
       ovSummary.hidden = false;
       sumLevel.textContent = `${lvl.id}/10`;
       sumHeight.textContent = `${lvl.targetHeight}m`;
       sumTime.textContent = formatStopwatch(elapsedTimeSec);
       sumScore.textContent = String(score);
+
+      sumTotalChip.hidden = false;
+      if (scoreTransferAnimation) {
+        animateScoreTransfer();
+      } else {
+        sumTotalScore.textContent = saveData.totalScore.toLocaleString("pt-BR");
+      }
+
+      sumBestScore.textContent =
+        (saveData.bestScores[lvl.id] || 0).toLocaleString("pt-BR");
+      sumBestScore.parentElement.hidden = false;
+
+      if (lvl.id === 1) {
+        fishResultCount.textContent =
+          `${fishCount} / ${totalFishInLevel} PEIXES · ${fishPercent}%`;
+
+        fishProgressFill.style.width = `${fishPercent}%`;
+
+        fishResultStars.innerHTML = Array.from(
+          { length: 3 },
+          (_, i) => `<span class="${i < stars ? "fish-star-earned" : "fish-star-empty"}">${i < stars ? "★" : "☆"}</span>`
+        ).join("");
+
+        fishResultBonus.hidden = !perfectFishRun;
+        ovFishResult.hidden = false;
+      }
+
       renderShopItems();
       ovRewardBox.hidden = false;
       btnPrimary.textContent = `PRÓXIMA FASE (${lvl.id + 1}/10)`;
@@ -1190,6 +1519,14 @@
       sumHeight.textContent = `${lvl.targetHeight}m`;
       sumTime.textContent = formatStopwatch(elapsedTimeSec);
       sumScore.textContent = String(score);
+
+      sumTotalChip.hidden = false;
+      if (scoreTransferAnimation) {
+        animateScoreTransfer();
+      } else {
+        sumTotalScore.textContent = saveData.totalScore.toLocaleString("pt-BR");
+      }
+
       btnPrimary.textContent = "JOGAR DESDE A FASE 1";
       btnNavPair.hidden = false;
     }
@@ -1198,7 +1535,15 @@
   }
 
   function calculateLevelStars() {
-    if (totalFishInLevel <= 0) return 3;
+    if (totalFishInLevel <= 0) return 1;
+
+    if (LEVELS[currentLevelIdx].id === 1) {
+      const percentage = fishCount / totalFishInLevel;
+      if (percentage >= 0.75) return 3;
+      if (percentage >= 0.50) return 2;
+      return 1;
+    }
+
     if (fishCount >= Math.ceil(totalFishInLevel * 0.75)) return 3;
     if (fishCount >= Math.ceil(totalFishInLevel * 0.35)) return 2;
     return 1;
@@ -1206,7 +1551,8 @@
 
   function startLevel(idx, keepScore) {
     currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
-    if (!keepScore) score = 0;
+    score = 0; // Cada fase possui sua própria pontuação.
+    levelCompletionHandled = false;
     continueUsed = false;
     dragControl.activeId = null;
     dragControl.targetX = null;
@@ -1268,6 +1614,14 @@
     hudHeight.textContent = `${currentMeters}m/${lvl.targetHeight}m`;
     hudTime.textContent = formatStopwatch(elapsedTimeSec);
     hudCrystals.textContent = `💎 ${saveData.crystals}`;
+    hudScore.textContent = score.toLocaleString("pt-BR");
+    const pendingScore =
+      ["playing", "paused"].includes(gameState) && !levelCompletionHandled
+        ? score
+        : 0;
+
+    document.getElementById("hud-total-score").textContent =
+      (saveData.totalScore + pendingScore).toLocaleString("pt-BR");
     altitudeProgress.style.height = `${(ratio * 100).toFixed(1)}%`;
 
     hudLivesEl.setAttribute("aria-label", `${lives} de ${MAX_LIVES} vidas restantes`);
@@ -1790,10 +2144,7 @@
     }
     updateStatusPills();
 
-    if (comboTimer > 0) {
-      comboTimer -= dt;
-      if (comboTimer <= 0) fishCombo = 0;
-    }
+    // O combo não expira por tempo. Só termina quando um peixe é perdido.
 
     penguin.blinkTimer -= dt;
     if (penguin.blinkTimer <= 0) {
@@ -1927,12 +2278,59 @@
           p.bounce = 1;
 
           if (p.type === "summit") {
+            if (levelCompletionHandled) return;
+            levelCompletionHandled = true;
+
             penguin.vy = lvl.jumpImpulse * 0.8;
-            score += 350 * lvl.id + lives * 40;
-            saveData.crystals += lvl.rewardCrystals;
+
+            // Bônus proporcional à velocidade e à altura da fase.
+            const TIME_BONUS_MAX = 300;
+            const referenceTimeSec = (lvl.targetHeight / 100) * 10;
+            const timeFactor = Math.max(
+              0,
+              Math.min(
+                1,
+                (2 * referenceTimeSec - elapsedTimeSec) / referenceTimeSec
+              )
+            );
+            const timeBonus = Math.round(TIME_BONUS_MAX * timeFactor);
+            score += timeBonus;
+            const totalBeforeLevel = saveData.totalScore;
+            const levelScoreForTransfer = score;
+            const totalAfterLevel = totalBeforeLevel + levelScoreForTransfer;
+
+            saveData.totalScore = totalAfterLevel;
+
+            scoreTransferAnimation = {
+              levelScore: levelScoreForTransfer,
+              totalBefore: totalBeforeLevel,
+              totalAfter: totalAfterLevel,
+              startedAt: null
+            };
+
+            // Converte os pontos da fase e carrega o excedente.
+            const accumulatedScore = saveData.scoreRemainder + score;
+            const crystalsFromScore = Math.floor(accumulatedScore / 1000);
+            saveData.scoreRemainder = accumulatedScore % 1000;
+            saveData.crystals += crystalsFromScore;
 
             const earnedStars = calculateLevelStars();
+
+            // Bônus de coleta perfeita: uma vez por fase.
+            if (
+              totalFishInLevel > 0 &&
+              fishCount >= totalFishInLevel &&
+              !saveData.perfectFishRewardsClaimed[lvl.id]
+            ) {
+              saveData.crystals += 1;
+              saveData.perfectFishRewardsClaimed[lvl.id] = true;
+            }
+
             saveData.bestHeights[lvl.id] = lvl.targetHeight;
+            saveData.bestScores[lvl.id] = Math.max(
+              Number(saveData.bestScores[lvl.id]) || 0,
+              score
+            );
             saveData.bestStars[lvl.id] = Math.max(saveData.bestStars[lvl.id] || 0, earnedStars);
             const prevBestTime = saveData.bestTimes[lvl.id];
             if (!prevBestTime || elapsedTimeSec < prevBestTime) {
@@ -2096,9 +2494,7 @@
 
     const climbedPx = Math.max(0, startFloorY - (penguin.y + penguin.radius));
     if (climbedPx > maxClimbedPx) {
-      const deltaPx = climbedPx - maxClimbedPx;
       maxClimbedPx = climbedPx;
-      score += Math.round(deltaPx * 0.25);
 
       const metersNow = Math.min(lvl.targetHeight, Math.round(maxClimbedPx / PX_PER_METER));
       if (metersNow > (saveData.bestHeights[lvl.id] || 0)) {
@@ -2118,7 +2514,16 @@
 
     for (let i = 0; i < fishes.length; i++) {
       const f = fishes[i];
-      if (f.collected) continue;
+      if (f.collected || f.missed) continue;
+
+      // Perder um peixe pela parte inferior encerra o combo.
+      if (f.y > cameraY + viewH + 60) {
+        f.missed = true;
+        fishCombo = 0;
+        comboTimer = 0;
+        continue;
+      }
+
       f.bob += dt * 3.8;
 
       if (activeMagnet) {
@@ -2135,11 +2540,8 @@
         f.collected = true;
         fishCount += 1;
         fishCombo += 1;
-        comboTimer = 2.8;
-        const pts = 50 * Math.min(5, fishCombo);
+        const pts = 25 * Math.min(5, fishCombo);
         score += pts;
-        saveData.crystals += 2;
-        persistSave();
         SoundEngine.playFish(fishCombo);
         spawnParticles(f.x, f.y, "#facc15", 12, 1.0);
         addPopup(f.x, f.y - 12, fishCombo > 1 ? `+${pts} (x${fishCombo})` : `+${pts}`, "#facc15");
@@ -2357,85 +2759,91 @@
     }
   }
 
-  function drawPenguin(x = penguin.x, y = penguin.y, displayScale = 1, idle = false) {
-    ctx.save();
+  function drawPenguin(x = penguin.x, y = penguin.y, displayScale = 1, idle = false, targetCtx = ctx) {
+    const drawCtx = targetCtx;
+    drawCtx.save();
     const idleBob = idle ? Math.sin(timeElapsed * 1.3) * 1.2 : 0;
     const facing = idle ? 1 : penguin.facing;
     const squashX = gameState === "title" || idle ? 1 : penguin.squashX;
     const squashY = gameState === "title" || idle ? 1 : penguin.squashY;
-    ctx.translate(x, y + idleBob);
-    ctx.scale(facing * squashX * displayScale, squashY * displayScale);
+    drawCtx.translate(x, y + idleBob);
+    drawCtx.scale(facing * squashX * displayScale, squashY * displayScale);
     if (invulnTimer > 0 && Math.floor(timeElapsed * 16) % 2 === 0) {
-      ctx.globalAlpha = 0.5;
+      drawCtx.globalAlpha = 0.5;
     }
 
-    ctx.fillStyle = "#f97316";
-    ctx.beginPath();
-    ctx.ellipse(-6, 15, 6, 3.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(6, 15, 6, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawCtx.fillStyle = "#f97316";
+    drawCtx.beginPath();
+    drawCtx.ellipse(-6, 15, 6, 3.5, 0, 0, Math.PI * 2);
+    drawCtx.ellipse(6, 15, 6, 3.5, 0, 0, Math.PI * 2);
+    drawCtx.fill();
 
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 15, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawCtx.fillStyle = "#0f172a";
+    drawCtx.beginPath();
+    drawCtx.ellipse(0, 0, 15, 18, 0, 0, Math.PI * 2);
+    drawCtx.fill();
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.beginPath();
-    ctx.ellipse(2.5, 2, 10.5, 13.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawCtx.fillStyle = "#f8fafc";
+    drawCtx.beginPath();
+    drawCtx.ellipse(2.5, 2, 10.5, 13.5, 0, 0, Math.PI * 2);
+    drawCtx.fill();
 
-    ctx.fillStyle = "#1e293b";
-    ctx.beginPath();
-    ctx.ellipse(-8, 2, 4.6, 10.5, idle ? Math.sin(timeElapsed * 1.1) * 0.04 : penguin.wingAngle, 0, Math.PI * 2);
-    ctx.fill();
+    drawCtx.fillStyle = "#1e293b";
+    drawCtx.beginPath();
+    drawCtx.ellipse(-8, 2, 4.6, 10.5, idle ? Math.sin(timeElapsed * 1.1) * 0.04 : penguin.wingAngle, 0, Math.PI * 2);
+    drawCtx.fill();
 
-    ctx.fillStyle = "#fb7185";
-    ctx.beginPath();
-    ctx.roundRect(-12, -6, 24, 5, 2.5);
-    ctx.fill();
+    drawCtx.fillStyle = "#fb7185";
+    drawCtx.beginPath();
+    drawCtx.roundRect(-12, -6, 24, 5, 2.5);
+    drawCtx.fill();
     const scarfFlutter = Math.sin(idle ? timeElapsed * 1.4 : penguin.scarfPhase) * (idle ? 1.2 : 3.5);
-    ctx.beginPath();
-    ctx.roundRect(-20, -5 + scarfFlutter * 0.45, 10, 4.5, 2);
-    ctx.fill();
+    drawCtx.beginPath();
+    drawCtx.roundRect(-20, -5 + scarfFlutter * 0.45, 10, 4.5, 2);
+    drawCtx.fill();
 
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(6.5, -10, 4.2, 0, Math.PI * 2);
-    ctx.fill();
+    drawCtx.fillStyle = "#ffffff";
+    drawCtx.beginPath();
+    drawCtx.arc(6.5, -10, 4.2, 0, Math.PI * 2);
+    drawCtx.fill();
 
     if (!penguin.blinking) {
-      ctx.fillStyle = "#090d16";
-      ctx.beginPath();
-      ctx.arc(7.8, -10, 2.1, 0, Math.PI * 2);
-      ctx.fill();
+      drawCtx.fillStyle = "#090d16";
+      drawCtx.beginPath();
+      drawCtx.arc(7.8, -10, 2.1, 0, Math.PI * 2);
+      drawCtx.fill();
     } else {
-      ctx.strokeStyle = "#090d16";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(3.8, -10);
-      ctx.lineTo(9.8, -10);
-      ctx.stroke();
+      drawCtx.strokeStyle = "#090d16";
+      drawCtx.lineWidth = 1.6;
+      drawCtx.beginPath();
+      drawCtx.moveTo(3.8, -10);
+      drawCtx.lineTo(9.8, -10);
+      drawCtx.stroke();
     }
 
-    ctx.fillStyle = "#facc15";
-    ctx.beginPath();
-    ctx.moveTo(11, -8);
-    ctx.lineTo(19.5, -5.5);
-    ctx.lineTo(11, -3);
-    ctx.closePath();
-    ctx.fill();
+    drawCtx.fillStyle = "#facc15";
+    drawCtx.beginPath();
+    drawCtx.moveTo(11, -8);
+    drawCtx.lineTo(19.5, -5.5);
+    drawCtx.lineTo(11, -3);
+    drawCtx.closePath();
+    drawCtx.fill();
 
     if (activeShield) {
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 23, 0, Math.PI * 2);
-      ctx.stroke();
+      drawCtx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      drawCtx.lineWidth = 2.5;
+      drawCtx.beginPath();
+      drawCtx.arc(0, 0, 23, 0, Math.PI * 2);
+      drawCtx.stroke();
     }
 
-    ctx.restore();
+    drawCtx.restore();
   }
+
+
+  // Reutiliza o protagonista original na tela de perfil.
+  window.drawPenguinForProfile = (targetCtx, x, y, scale = 1) =>
+    drawPenguin(x, y, scale, true, targetCtx);
 
   /* =========================================================================
      14. RENDERIZAÇÃO GERAL DO CENÁRIO, PLATAFORMAS, ARMADILHAS E PINGUIM
@@ -3180,6 +3588,409 @@
 
   generateLevel(0);
   openOverlay("title");
+  startProfileScreen();
   renderFrame();
   requestAnimationFrame(mainLoop);
+})();
+
+
+
+/* =========================================================
+   CENÁRIO CANVAS DA TELA DE CARREGAMENTO
+   Independente do Canvas principal do jogo.
+   ========================================================= */
+(() => {
+  function initProfileScene() {
+    const canvas = document.getElementById("profile-scene-canvas");
+    const screen = document.getElementById("profile-screen");
+
+    if (!canvas || !screen || canvas.dataset.initialized === "true") return;
+    canvas.dataset.initialized = "true";
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const W = 390;
+    const H = 844;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let lastTime = 0;
+    let snow = [];
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+
+    function resize() {
+      const rect = screen.getBoundingClientRect();
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+
+      snow = Array.from({ length: 65 }, () => ({
+        x: rand(0, W),
+        y: rand(0, H),
+        r: rand(0.7, 2.1),
+        speed: rand(12, 35),
+        drift: rand(-8, 8),
+        alpha: rand(0.35, 0.85)
+      }));
+    }
+
+    function roundedPath(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function mountain(points, color) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    function cloud(x, y, scale, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 38, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(-17, 2, 17, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(3, -4, 21, 17, 0, 0, Math.PI * 2);
+      ctx.ellipse(22, 4, 17, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function pine(x, y, scale, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "#735e56";
+      ctx.fillRect(-3, -5, 6, 20);
+
+      ctx.fillStyle = color;
+      for (let i = 0; i < 3; i++) {
+        const top = -75 + i * 23;
+        ctx.beginPath();
+        ctx.moveTo(0, top);
+        ctx.quadraticCurveTo(-13, top + 18, -25, top + 36);
+        ctx.lineTo(25, top + 36);
+        ctx.quadraticCurveTo(13, top + 18, 0, top);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgba(255,255,255,.75)";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-8, -48);
+      ctx.quadraticCurveTo(0, -53, 9, -48);
+      ctx.moveTo(-14, -25);
+      ctx.quadraticCurveTo(0, -30, 14, -25);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function penguin(time) {
+      const bob = Math.sin(time * 0.0018) * 3;
+      const scarfWave = Math.sin(time * 0.003) * 5;
+
+      ctx.save();
+      ctx.translate(265, 610 + bob);
+      ctx.scale(0.92, 0.92);
+
+      // Sombra no gelo
+      ctx.fillStyle = "rgba(34,87,117,.18)";
+      ctx.beginPath();
+      ctx.ellipse(0, 105, 64, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Corpo e asas
+      ctx.fillStyle = "#102746";
+      ctx.beginPath();
+      ctx.moveTo(-48, -18);
+      ctx.bezierCurveTo(-62, -72, -37, -119, 0, -121);
+      ctx.bezierCurveTo(43, -123, 59, -75, 48, -18);
+      ctx.lineTo(43, 77);
+      ctx.quadraticCurveTo(0, 104, -43, 77);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#1d3b5d";
+      ctx.beginPath();
+      ctx.moveTo(-44, -30);
+      ctx.quadraticCurveTo(-75, 3, -48, 63);
+      ctx.quadraticCurveTo(-30, 72, -29, 37);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(44, -30);
+      ctx.quadraticCurveTo(75, 3, 48, 63);
+      ctx.quadraticCurveTo(30, 72, 29, 37);
+      ctx.closePath();
+      ctx.fill();
+
+      // Barriga branca
+      ctx.fillStyle = "#f4fbff";
+      ctx.beginPath();
+      ctx.moveTo(-30, -27);
+      ctx.bezierCurveTo(-29, -68, -15, -83, 0, -83);
+      ctx.bezierCurveTo(22, -83, 33, -57, 32, -25);
+      ctx.lineTo(27, 69);
+      ctx.quadraticCurveTo(0, 88, -27, 69);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cabeça
+      ctx.fillStyle = "#102746";
+      ctx.beginPath();
+      ctx.ellipse(0, -83, 43, 39, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Olhos
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(-15, -84, 10, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(15, -84, 10, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#102039";
+      ctx.beginPath();
+      ctx.arc(-13, -82, 4.5, 0, Math.PI * 2);
+      ctx.arc(17, -82, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(-14, -84, 1.7, 0, Math.PI * 2);
+      ctx.arc(16, -84, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bico
+      ctx.fillStyle = "#ff9c35";
+      ctx.beginPath();
+      ctx.moveTo(-10, -65);
+      ctx.quadraticCurveTo(0, -73, 11, -65);
+      ctx.lineTo(0, -52);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cachecol rosa
+      ctx.fillStyle = "#ed83ad";
+      ctx.beginPath();
+      ctx.moveTo(-39, -48);
+      ctx.quadraticCurveTo(0, -33, 39, -50);
+      ctx.lineTo(37, -36);
+      ctx.quadraticCurveTo(0, -20, -39, -35);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(31, -39);
+      ctx.rotate(0.18 + scarfWave * 0.008);
+      ctx.fillStyle = "#e86d9d";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(20, 10, 16, 35);
+      ctx.lineTo(8, 57);
+      ctx.quadraticCurveTo(0, 62, -2, 49);
+      ctx.lineTo(4, 24);
+      ctx.lineTo(-8, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Pés
+      ctx.fillStyle = "#ff9635";
+      ctx.beginPath();
+      ctx.ellipse(-25, 83, 25, 9, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(25, 83, 25, 9, 0.12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffc16c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-37, 82);
+      ctx.lineTo(-17, 85);
+      ctx.moveTo(17, 85);
+      ctx.lineTo(37, 82);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function draw(time) {
+      const delta = Math.min(0.04, (time - lastTime) / 1000 || 0);
+      lastTime = time;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const scale = Math.max(width / W, height / H);
+      const offsetX = (width - W * scale) / 2;
+      const offsetY = (height - H * scale) / 2;
+
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(scale, scale);
+
+      // Céu
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, "#72c9f2");
+      sky.addColorStop(0.52, "#c5edfa");
+      sky.addColorStop(1, "#f4fcff");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      // Luz solar
+      const sun = ctx.createRadialGradient(310, 130, 5, 310, 130, 100);
+      sun.addColorStop(0, "rgba(255,250,220,.85)");
+      sun.addColorStop(1, "rgba(255,250,220,0)");
+      ctx.fillStyle = sun;
+      ctx.fillRect(205, 25, 185, 210);
+
+      ctx.fillStyle = "rgba(255,247,215,.8)";
+      ctx.beginPath();
+      ctx.arc(310, 125, 31, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nuvens em movimento lento
+      const cloudX = (time * 0.008) % 470;
+      cloud(cloudX - 30, 150, 0.9, 0.8);
+      cloud(250 - cloudX * 0.35, 235, 0.7, 0.55);
+      cloud(70 + cloudX * 0.3, 95, 0.55, 0.5);
+
+      // Montanhas distantes
+      mountain([
+        [0,470],[42,370],[75,405],[142,260],[207,365],
+        [266,292],[330,390],[365,342],[390,390],[390,650],[0,650]
+      ], "#9bcfe5");
+
+      mountain([
+        [142,260],[124,300],[144,286],[159,314],[176,287],
+        [207,365],[181,340],[162,350]
+      ], "#f8fdff");
+
+      mountain([
+        [266,292],[244,332],[265,318],[284,343],[301,321],
+        [330,390],[302,368],[283,376]
+      ], "#f8fdff");
+
+      // Montanhas intermediárias
+      mountain([
+        [0,525],[47,420],[92,477],[145,360],[195,455],
+        [248,390],[304,472],[351,402],[390,465],[390,720],[0,720]
+      ], "#69add0");
+
+      mountain([
+        [145,360],[123,410],[145,394],[161,421],[177,397],
+        [195,455],[169,435],[150,443]
+      ], "#f7fdff");
+
+      mountain([
+        [351,402],[330,440],[350,426],[366,448],[379,429],
+        [390,465],[373,449],[358,456]
+      ], "#ffffff");
+
+      // Encostas cobertas de neve
+      mountain([
+        [0,565],[52,530],[108,555],[160,515],[220,565],
+        [280,520],[335,548],[390,520],[390,760],[0,760]
+      ], "#e5f7fc");
+
+      // Pinheiros
+      pine(34, 594, 0.8, "#347d9c");
+      pine(78, 590, 0.62, "#438ba8");
+      pine(355, 580, 0.85, "#347d9c");
+      pine(316, 593, 0.6, "#438ba8");
+
+      // Gelo em primeiro plano
+      const ice = ctx.createLinearGradient(0, 650, 0, H);
+      ice.addColorStop(0, "#d7f2fb");
+      ice.addColorStop(1, "#8fd0e9");
+      ctx.fillStyle = ice;
+      ctx.beginPath();
+      ctx.moveTo(0, 660);
+      ctx.quadraticCurveTo(75, 625, 145, 666);
+      ctx.quadraticCurveTo(220, 704, 290, 650);
+      ctx.quadraticCurveTo(345, 620, 390, 650);
+      ctx.lineTo(390, 844);
+      ctx.lineTo(0, 844);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255,255,255,.65)";
+      ctx.beginPath();
+      ctx.moveTo(0, 718);
+      ctx.quadraticCurveTo(85, 680, 160, 720);
+      ctx.quadraticCurveTo(250, 755, 390, 690);
+      ctx.lineTo(390, 844);
+      ctx.lineTo(0, 844);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fendas e reflexos no gelo
+      ctx.strokeStyle = "rgba(74,164,202,.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(15, 754);
+      ctx.lineTo(67, 744);
+      ctx.lineTo(91, 750);
+      ctx.moveTo(280, 735);
+      ctx.lineTo(326, 723);
+      ctx.lineTo(371, 731);
+      ctx.stroke();
+
+      // Pinguim protagonista
+      if (window.drawPenguinForProfile) {
+        window.drawPenguinForProfile(ctx, 265, 730, 3.0);
+      }
+
+      // Neve animada
+      for (const flake of snow) {
+        flake.y += flake.speed * delta;
+        flake.x += (flake.drift + Math.sin(time * 0.001 + flake.y) * 5) * delta;
+
+        if (flake.y > H + 5) {
+          flake.y = -5;
+          flake.x = rand(0, W);
+        }
+        if (flake.x < -5) flake.x = W + 5;
+        if (flake.x > W + 5) flake.x = -5;
+
+        ctx.globalAlpha = flake.alpha;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+
+      requestAnimationFrame(draw);
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(draw);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initProfileScene, { once: true });
+  } else {
+    initProfileScene();
+  }
 })();

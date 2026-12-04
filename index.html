@@ -24,6 +24,168 @@
 <div id="app">
   <canvas id="game-canvas"></canvas>
 
+  <!-- Tela inicial de carregamento e perfil do jogador -->
+  <section class="profile-screen" id="profile-screen" aria-label="Perfil do jogador">
+    <canvas id="profile-scene-canvas" aria-hidden="true"></canvas>
+    <div class="profile-scenery" id="profile-scenery" aria-hidden="true">
+      <svg class="profile-landscape" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="profileSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#75c9f3"/>
+            <stop offset=".58" stop-color="#c7edfa"/>
+            <stop offset="1" stop-color="#f0fbff"/>
+          </linearGradient>
+          <linearGradient id="profileSnow" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff"/>
+            <stop offset="1" stop-color="#b8e5f5"/>
+          </linearGradient>
+          <linearGradient id="profileIce" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#dff8ff"/>
+            <stop offset="1" stop-color="#75c5e8"/>
+          </linearGradient>
+          <linearGradient id="profilePenguinBody" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#263f62"/>
+            <stop offset="1" stop-color="#071a35"/>
+          </linearGradient>
+          <filter id="profileSoftShadow" x="-30%" y="-30%" width="160%" height="170%">
+            <feGaussianBlur stdDeviation="5"/>
+          </filter>
+        </defs>
+
+        <rect width="390" height="844" fill="url(#profileSky)"/>
+
+        <!-- Sol suave e nuvens -->
+        <circle cx="315" cy="125" r="47" fill="#fff7d6" opacity=".72"/>
+        <g fill="#fff" opacity=".72">
+          <ellipse cx="75" cy="145" rx="42" ry="12"/>
+          <ellipse cx="100" cy="137" rx="28" ry="16"/>
+          <ellipse cx="126" cy="146" rx="35" ry="11"/>
+          <ellipse cx="260" cy="220" rx="36" ry="10"/>
+          <ellipse cx="283" cy="212" rx="25" ry="14"/>
+          <ellipse cx="307" cy="221" rx="30" ry="9"/>
+        </g>
+
+        <!-- Montanhas distantes -->
+        <path d="M0 440 L55 335 L88 380 L151 250 L207 355 L263 282 L326 370 L365 325 L390 370 L390 610 L0 610Z" fill="#a9d9ec"/>
+        <path d="M151 250 L130 290 L151 280 L169 304 L185 278 L207 355 L181 329 L164 339Z" fill="#f8fdff"/>
+        <path d="M263 282 L241 325 L263 310 L282 335 L299 315 L326 370 L296 350 L279 357Z" fill="#f8fdff"/>
+        <path d="M55 335 L40 365 L58 356 L72 377 L88 380Z" fill="#f7fdff"/>
+
+        <!-- Montanhas intermediárias -->
+        <path d="M0 505 L48 410 L93 463 L142 365 L194 450 L243 380 L302 466 L348 395 L390 455 L390 690 L0 690Z" fill="#79bddd"/>
+        <path d="M142 365 L119 411 L143 398 L158 420 L174 399 L194 450 L168 433 L150 443Z" fill="#ffffff"/>
+        <path d="M348 395 L328 432 L348 419 L362 438 L376 424 L390 455 L371 442 L357 450Z" fill="#f7fdff"/>
+
+        <!-- Encostas de gelo e pinheiros -->
+        <path d="M0 560 Q65 510 125 550 Q180 590 235 535 Q310 480 390 540 L390 720 L0 720Z" fill="#e5f7fc"/>
+        <g fill="#3f829f" opacity=".85">
+          <path d="M35 555 l-18 38 h12 l-17 28 h45 l-17-28 h12Z"/>
+          <path d="M80 570 l-13 29 h9 l-13 22 h35 l-13-22 h9Z"/>
+          <path d="M340 535 l-19 39 h13 l-17 27 h45 l-17-27 h13Z"/>
+          <path d="M300 570 l-13 27 h9 l-13 22 h34 l-13-22 h9Z"/>
+        </g>
+
+        <!-- Primeiro plano congelado -->
+        <path d="M0 650 Q78 615 145 654 Q220 695 290 645 Q345 610 390 642 L390 844 L0 844Z" fill="url(#profileSnow)"/>
+        <path d="M0 710 Q75 675 145 710 T290 700 T390 690 L390 844 L0 844Z" fill="#c7edf8"/>
+        <path d="M0 770 Q85 735 160 770 T310 755 T390 765 L390 844 L0 844Z" fill="#eafaff"/>
+        <path d="M18 730 l55 -9 24 8 -38 8Z M265 735 l58 -12 30 8 -48 9Z" fill="#ffffff" opacity=".8"/>
+        <g fill="#fff" opacity=".8">
+          <circle cx="42" cy="675" r="3"/><circle cx="112" cy="748" r="2"/>
+          <circle cx="245" cy="680" r="3"/><circle cx="355" cy="720" r="2"/>
+          <circle cx="190" cy="790" r="2"/>
+        </g>
+      </svg>
+
+      <!-- Pinguim original desenhado em SVG, sem emoji -->
+      <svg class="profile-penguin" viewBox="0 0 180 220" xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="91" cy="204" rx="57" ry="9" fill="#477b99" opacity=".25" filter="url(#profileSoftShadow)"/>
+        <!-- Corpo -->
+        <path d="M42 111 C36 73 54 35 89 31 C126 26 149 59 146 111 L140 177 C136 197 116 205 91 205 C65 205 43 194 39 175Z" fill="url(#profilePenguinBody)"/>
+        <!-- Asas -->
+        <path d="M45 103 C25 116 24 157 44 174 C55 181 62 164 60 143Z" fill="#102844"/>
+        <path d="M142 102 C162 115 163 156 143 173 C132 180 125 163 127 142Z" fill="#102844"/>
+        <!-- Barriga -->
+        <path d="M62 105 C65 76 76 62 94 62 C116 62 130 83 130 117 L126 174 C122 187 108 193 91 193 C73 193 59 184 57 171Z" fill="#f4fbff"/>
+        <!-- Cabeça e olhos -->
+        <ellipse cx="91" cy="57" rx="42" ry="37" fill="#172f50"/>
+        <ellipse cx="77" cy="58" rx="10" ry="12" fill="#fff"/>
+        <ellipse cx="105" cy="58" rx="10" ry="12" fill="#fff"/>
+        <circle cx="80" cy="60" r="4.5" fill="#102039"/>
+        <circle cx="108" cy="60" r="4.5" fill="#102039"/>
+        <circle cx="81.5" cy="58.5" r="1.5" fill="#fff"/>
+        <circle cx="109.5" cy="58.5" r="1.5" fill="#fff"/>
+        <!-- Bico -->
+        <path d="M82 76 Q91 69 101 76 L92 88Z" fill="#ff9b35"/>
+        <path d="M84 76 Q92 73 99 76" fill="none" stroke="#ffd08a" stroke-width="2" stroke-linecap="round"/>
+        <!-- Cachecol rosa -->
+        <path d="M54 91 Q91 105 130 88 L135 101 Q95 121 51 104Z" fill="#f28bb5"/>
+        <path d="M119 99 Q139 104 145 125 L135 153 Q128 158 124 147 L126 123 L111 111Z" fill="#e96e9f"/>
+        <path d="M59 99 Q91 111 126 96" fill="none" stroke="#ffc0d6" stroke-width="3" stroke-linecap="round"/>
+        <!-- Pés -->
+        <path d="M56 185 Q42 188 35 199 Q34 207 49 208 L81 207 Q88 202 78 194Z" fill="#ff9634"/>
+        <path d="M103 194 Q95 201 102 207 L135 208 Q151 207 146 199 Q139 188 124 185Z" fill="#ff9634"/>
+        <path d="M42 199 Q57 195 75 201 M108 201 Q126 195 140 200" fill="none" stroke="#ffc16c" stroke-width="2" stroke-linecap="round"/>
+        <!-- Brilho -->
+        <path d="M60 39 Q70 28 83 27" fill="none" stroke="#7895b7" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+      </svg>
+    </div>
+
+    <div class="profile-card">
+      <span class="profile-kicker">PREPARE-SE PARA A AVENTURA</span>
+      <h1>PENGUIN ASCENT</h1>
+      <p class="profile-description">Sua jornada pelas 10 montanhas começa aqui.</p>
+
+      <div class="profile-loading">
+        <div class="profile-loading-label">
+          <span id="profile-loading-text">Preparando sua jornada...</span>
+          <strong id="profile-loading-percent">0%</strong>
+        </div>
+        <div class="profile-progress-track">
+          <div class="profile-progress-fill" id="profile-progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="profile-form" id="profile-form">
+        <label for="profile-nickname">SEU APELIDO</label>
+        <input
+          type="text"
+          id="profile-nickname"
+          maxlength="16"
+          minlength="3"
+          autocomplete="nickname"
+          placeholder="Ex.: Pinguim123"
+        >
+
+        <label for="profile-country-search">SEU PAÍS</label>
+        <div class="profile-country-picker">
+          <input
+            type="search"
+            id="profile-country-search"
+            autocomplete="off"
+            placeholder="Buscar país..."
+            aria-label="Buscar país"
+          >
+          <div class="profile-country-results" id="profile-country-results" hidden></div>
+        </div>
+
+        <div class="profile-country-selected" id="profile-country-selected">
+          <span class="profile-country-flag" id="profile-country-flag">🌎</span>
+          <span id="profile-country-name">Selecione seu país</span>
+        </div>
+
+        <p class="profile-error" id="profile-error" role="alert" hidden></p>
+
+        <button type="button" id="profile-continue" disabled>
+          CONTINUAR
+        </button>
+      </div>
+
+      <p class="profile-footer">SEU PERFIL FICARÁ SALVO NESTE DISPOSITIVO</p>
+    </div>
+  </section>
+
+
   <!-- HUD Superior -->
   <header class="hud-top">
     <div class="hud-left-group">
@@ -43,6 +205,14 @@
         <div class="hud-stat">
           <small>CRISTAIS</small>
           <strong id="hud-crystals">💎 30</strong>
+        </div>
+        <div class="hud-stat">
+          <small>PONTOS</small>
+          <strong id="hud-score">0</strong>
+        </div>
+        <div class="hud-stat">
+          <small>TOTAL</small>
+          <strong id="hud-total-score">0</strong>
         </div>
       </div>
 
@@ -135,6 +305,31 @@
         <div class="summary-chip">
           <small>Pontos</small>
           <strong id="sum-score">0</strong>
+        </div>
+        <div class="summary-chip" id="sum-total-chip" hidden>
+          <small>Total</small>
+          <strong id="sum-total-score">0</strong>
+        </div>
+        <div class="summary-chip" id="sum-best-score-chip" hidden>
+          <small>Recorde</small>
+          <strong id="sum-best-score">0</strong>
+        </div>
+      </div>
+
+      <!-- Resultado da coleta de peixes -->
+      <div class="fish-result" id="ov-fish-result" hidden>
+        <div class="fish-result-heading">COLETA DE PEIXES</div>
+        <div class="fish-result-count" id="fish-result-count">0 / 0 PEIXES · 0%</div>
+
+        <div class="fish-progress-track">
+          <div class="fish-progress-fill" id="fish-progress-fill"></div>
+        </div>
+
+        <div class="fish-result-stars" id="fish-result-stars"></div>
+
+        <div class="fish-result-bonus" id="fish-result-bonus" hidden>
+          <span class="fish-diamond">💎</span>
+          <span>COLETA PERFEITA! DIAMANTE CONQUISTADO!</span>
         </div>
       </div>
 
