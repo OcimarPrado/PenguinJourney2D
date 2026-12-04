@@ -1313,7 +1313,7 @@
   function resetDemoScene() {
     const equipped = { ...saveData.equipped };
 
-    generateLevel(currentLevelIdx);
+    generateLevel(0);
 
     saveData.equipped = equipped;
     persistSave();
@@ -1736,7 +1736,7 @@
     timeElapsed += dt;
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt);
 
-    const lvl = LEVELS[currentLevelIdx];
+    const lvl = LEVELS[gameState === "title" ? 0 : currentLevelIdx];
 
     const activeSnow = Math.round(snowParticles.length * Math.max(0.28, lvl.snowDensity));
     for (let i = 0; i < activeSnow; i++) {
@@ -2441,7 +2441,7 @@
      14. RENDERIZAÇÃO GERAL DO CENÁRIO, PLATAFORMAS, ARMADILHAS E PINGUIM
      ========================================================================= */
   function renderFrame() {
-    const lvl = LEVELS[currentLevelIdx];
+    const lvl = LEVELS[gameState === "title" ? 0 : currentLevelIdx];
     const pal = lvl.palette;
 
     const sky = ctx.createLinearGradient(0, 0, 0, viewH);
@@ -2474,29 +2474,276 @@
     ctx.fill();
     ctx.restore();
 
-    const farShift = (cameraY * 0.18) % 180;
-    ctx.fillStyle = pal.mountainFar;
-    ctx.beginPath();
-    ctx.moveTo(0, viewH);
-    ctx.lineTo(0, viewH * 0.68 + farShift * 0.2);
-    ctx.lineTo(viewW * 0.25, viewH * 0.44 + farShift * 0.2);
-    ctx.lineTo(viewW * 0.55, viewH * 0.66 + farShift * 0.2);
-    ctx.lineTo(viewW * 0.85, viewH * 0.38 + farShift * 0.2);
-    ctx.lineTo(viewW, viewH * 0.62 + farShift * 0.2);
-    ctx.lineTo(viewW, viewH);
-    ctx.closePath();
-    ctx.fill();
+    if (lvl.id === 1) {
+      ctx.save();
 
-    ctx.fillStyle = pal.mountainNear;
-    ctx.beginPath();
-    ctx.moveTo(0, viewH);
-    ctx.lineTo(0, viewH * 0.78);
-    ctx.lineTo(viewW * 0.35, viewH * 0.56);
-    ctx.lineTo(viewW * 0.68, viewH * 0.76);
-    ctx.lineTo(viewW, viewH * 0.52);
-    ctx.lineTo(viewW, viewH);
-    ctx.closePath();
-    ctx.fill();
+      // Montanhas distantes com contornos naturais e paralaxe.
+      const farY = ((-cameraY * 0.075) % 100) - 50;
+
+      ctx.fillStyle = "#83b6d7";
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.70 + farY);
+      ctx.bezierCurveTo(
+        viewW * 0.12, viewH * 0.61 + farY,
+        viewW * 0.15, viewH * 0.43 + farY,
+        viewW * 0.29, viewH * 0.47 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.39, viewH * 0.30 + farY,
+        viewW * 0.48, viewH * 0.36 + farY,
+        viewW * 0.57, viewH * 0.51 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.69, viewH * 0.37 + farY,
+        viewW * 0.79, viewH * 0.40 + farY,
+        viewW * 0.88, viewH * 0.52 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.94, viewH * 0.56 + farY,
+        viewW * 0.98, viewH * 0.58 + farY,
+        viewW, viewH * 0.56 + farY
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neve suave acompanhando as curvas dos picos.
+      ctx.fillStyle = "rgba(239, 249, 255, 0.88)";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.17, viewH * 0.49 + farY);
+      ctx.bezierCurveTo(
+        viewW * 0.21, viewH * 0.43 + farY,
+        viewW * 0.25, viewH * 0.43 + farY,
+        viewW * 0.29, viewH * 0.47 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.34, viewH * 0.39 + farY,
+        viewW * 0.38, viewH * 0.37 + farY,
+        viewW * 0.43, viewH * 0.40 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.36, viewH * 0.40 + farY,
+        viewW * 0.34, viewH * 0.47 + farY,
+        viewW * 0.29, viewH * 0.50 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.24, viewH * 0.47 + farY,
+        viewW * 0.21, viewH * 0.50 + farY,
+        viewW * 0.17, viewH * 0.49 + farY
+      );
+      ctx.fill();
+
+      // Montanhas intermediárias, mais escuras e com relevo arredondado.
+      const midY = ((-cameraY * 0.17) % 145) - 72;
+
+      ctx.fillStyle = "#245b83";
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.80 + midY);
+      ctx.bezierCurveTo(
+        viewW * 0.13, viewH * 0.69 + midY,
+        viewW * 0.16, viewH * 0.56 + midY,
+        viewW * 0.29, viewH * 0.59 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.39, viewH * 0.49 + midY,
+        viewW * 0.48, viewH * 0.54 + midY,
+        viewW * 0.56, viewH * 0.67 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.68, viewH * 0.54 + midY,
+        viewW * 0.79, viewH * 0.57 + midY,
+        viewW * 0.87, viewH * 0.68 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.93, viewH * 0.71 + midY,
+        viewW * 0.97, viewH * 0.69 + midY,
+        viewW, viewH * 0.66 + midY
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Faixas de neve sobre as encostas intermediárias.
+      ctx.strokeStyle = "rgba(222, 242, 255, 0.72)";
+      ctx.lineWidth = Math.max(5, viewW * 0.012);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.18, viewH * 0.64 + midY);
+      ctx.bezierCurveTo(
+        viewW * 0.22, viewH * 0.59 + midY,
+        viewW * 0.25, viewH * 0.57 + midY,
+        viewW * 0.30, viewH * 0.61 + midY
+      );
+      ctx.moveTo(viewW * 0.68, viewH * 0.60 + midY);
+      ctx.bezierCurveTo(
+        viewW * 0.73, viewH * 0.56 + midY,
+        viewW * 0.79, viewH * 0.58 + midY,
+        viewW * 0.84, viewH * 0.66 + midY
+      );
+      ctx.stroke();
+
+      // Paredões laterais com silhuetas curvas.
+      const wallY = ((-cameraY * 0.30) % 120) - 60;
+
+      const wallGradient = ctx.createLinearGradient(0, 0, viewW * 0.17, 0);
+      wallGradient.addColorStop(0, "#164b70");
+      wallGradient.addColorStop(0.65, "#347da5");
+      wallGradient.addColorStop(1, "rgba(74, 151, 190, 0.35)");
+
+      ctx.fillStyle = wallGradient;
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.38 + wallY);
+      ctx.bezierCurveTo(
+        viewW * 0.07, viewH * 0.43 + wallY,
+        viewW * 0.045, viewH * 0.56 + wallY,
+        viewW * 0.105, viewH * 0.65 + wallY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.14, viewH * 0.76 + wallY,
+        viewW * 0.10, viewH * 0.87 + wallY,
+        viewW * 0.17, viewH
+      );
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      const rightWall = ctx.createLinearGradient(
+        viewW, 0, viewW * 0.83, 0
+      );
+      rightWall.addColorStop(0, "#164b70");
+      rightWall.addColorStop(0.65, "#347da5");
+      rightWall.addColorStop(1, "rgba(74, 151, 190, 0.35)");
+
+      ctx.fillStyle = rightWall;
+      ctx.beginPath();
+      ctx.moveTo(viewW, viewH * 0.34 + wallY);
+      ctx.bezierCurveTo(
+        viewW * 0.93, viewH * 0.43 + wallY,
+        viewW * 0.96, viewH * 0.57 + wallY,
+        viewW * 0.895, viewH * 0.67 + wallY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.86, viewH * 0.79 + wallY,
+        viewW * 0.90, viewH * 0.89 + wallY,
+        viewW * 0.83, viewH
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fendas e reflexos naturais no gelo.
+      ctx.strokeStyle = "rgba(190, 231, 255, 0.40)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.035, viewH * 0.47 + wallY);
+      ctx.bezierCurveTo(
+        viewW * 0.07, viewH * 0.52 + wallY,
+        viewW * 0.035, viewH * 0.58 + wallY,
+        viewW * 0.085, viewH * 0.64 + wallY
+      );
+      ctx.moveTo(viewW * 0.96, viewH * 0.44 + wallY);
+      ctx.bezierCurveTo(
+        viewW * 0.92, viewH * 0.50 + wallY,
+        viewW * 0.97, viewH * 0.57 + wallY,
+        viewW * 0.915, viewH * 0.64 + wallY
+      );
+      ctx.stroke();
+
+      // Pinheiros: tronco e galhos curvos, sem silhueta triangular.
+      function drawPine(x, baseY, size) {
+        ctx.save();
+
+        ctx.strokeStyle = "#173f50";
+        ctx.lineWidth = Math.max(2, size * 0.055);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x, baseY);
+        ctx.quadraticCurveTo(
+          x + size * 0.015, baseY - size * 0.48,
+          x, baseY - size
+        );
+        ctx.stroke();
+
+        for (let tier = 0; tier < 4; tier++) {
+          const y = baseY - size * (0.27 + tier * 0.18);
+          const reach = size * (0.43 - tier * 0.065);
+          const drop = size * 0.13;
+
+          ctx.strokeStyle = "#174e58";
+          ctx.lineWidth = size * (0.105 - tier * 0.012);
+          ctx.beginPath();
+          ctx.moveTo(x, y - size * 0.10);
+          ctx.bezierCurveTo(
+            x - reach * 0.34, y - size * 0.06,
+            x - reach * 0.72, y + drop * 0.30,
+            x - reach, y + drop
+          );
+          ctx.moveTo(x, y - size * 0.10);
+          ctx.bezierCurveTo(
+            x + reach * 0.34, y - size * 0.06,
+            x + reach * 0.72, y + drop * 0.30,
+            x + reach, y + drop
+          );
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(220, 244, 255, 0.88)";
+          ctx.lineWidth = Math.max(1.5, size * 0.027);
+          ctx.beginPath();
+          ctx.moveTo(x - reach * 0.12, y - size * 0.07);
+          ctx.quadraticCurveTo(
+            x - reach * 0.55, y + drop * 0.05,
+            x - reach * 0.91, y + drop * 0.72
+          );
+          ctx.moveTo(x + reach * 0.12, y - size * 0.07);
+          ctx.quadraticCurveTo(
+            x + reach * 0.55, y + drop * 0.05,
+            x + reach * 0.91, y + drop * 0.72
+          );
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      drawPine(viewW * 0.055, viewH * 0.91 + midY * 0.35, viewH * 0.22);
+      drawPine(viewW * 0.13, viewH * 0.98 + midY * 0.35, viewH * 0.15);
+      drawPine(viewW * 0.88, viewH * 0.97 + midY * 0.35, viewH * 0.17);
+      drawPine(viewW * 0.95, viewH * 0.90 + midY * 0.35, viewH * 0.23);
+
+      // Brilho frio e discreto nas paredes de gelo.
+      const glow = 0.5 + Math.sin(timeElapsed * 1.7) * 0.12;
+      ctx.fillStyle = `rgba(164, 225, 255, ${glow * 0.10})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.restore();
+    } else {
+      // Cenário original das demais fases, preservado.
+      const farShift = (cameraY * 0.18) % 180;
+      ctx.fillStyle = pal.mountainFar;
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.68 + farShift * 0.2);
+      ctx.lineTo(viewW * 0.25, viewH * 0.44 + farShift * 0.2);
+      ctx.lineTo(viewW * 0.55, viewH * 0.66 + farShift * 0.2);
+      ctx.lineTo(viewW * 0.85, viewH * 0.38 + farShift * 0.2);
+      ctx.lineTo(viewW, viewH * 0.62 + farShift * 0.2);
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = pal.mountainNear;
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.78);
+      ctx.lineTo(viewW * 0.35, viewH * 0.56);
+      ctx.lineTo(viewW * 0.68, viewH * 0.76);
+      ctx.lineTo(viewW, viewH * 0.52);
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     const activeSnow = Math.round(snowParticles.length * Math.max(0.28, lvl.snowDensity));
     ctx.fillStyle = pal.snow;
@@ -2931,7 +3178,7 @@
     updateOptionsLabels();
   });
 
-  generateLevel(currentLevelIdx);
+  generateLevel(0);
   openOverlay("title");
   renderFrame();
   requestAnimationFrame(mainLoop);
