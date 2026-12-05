@@ -839,6 +839,9 @@
   let platforms = [];
   let icicles = [];
   let fishes = [];
+  let extraLifePickups = [];
+  let extraLifeAt3Spawned = false;
+  let extraLifeAt1Spawned = false;
   let particles = [];
   let popups = [];
   let starsBg = [];
@@ -981,6 +984,9 @@
     platforms = [];
     icicles = [];
     fishes = [];
+    extraLifePickups = [];
+    extraLifeAt3Spawned = false;
+    extraLifeAt1Spawned = false;
     particles = [];
     popups = [];
     familyAllies = [];
@@ -1180,6 +1186,54 @@
     };
   }
 
+  function spawnExtraLifePickup() {
+    extraLifePickups.push({
+      x: Math.max(30, Math.min(viewW - 30, penguin.x + 55)),
+      y: cameraY + 105,
+      r: 16,
+      bob: Math.random() * Math.PI * 2,
+      delay: 2.5,
+      active: false,
+      collected: false,
+      missed: false
+    });
+  }
+
+  function findSafeExtraLifePosition() {
+    const y = penguin.y - 150;
+    const offsets = [55, -55, 100, -100, 0, 145, -145];
+
+    for (const offset of offsets) {
+      const x = Math.max(30, Math.min(viewW - 30, penguin.x + offset));
+
+      const blocked = icicles.some((ic) => {
+        if (ic.hit) return false;
+
+        return (
+          Math.abs(x - ic.x) < 16 + ic.w * 0.5 + 28 &&
+          Math.abs(y - ic.y) < 16 + ic.h * 0.5 + 28
+        );
+      });
+
+      if (!blocked) return { x, y };
+    }
+
+    // Se todos os pontos estiverem perigosos, tenta novamente no próximo quadro.
+    return null;
+  }
+
+  function checkExtraLifeOpportunity() {
+    if (lives > 0 && lives <= 3 && !extraLifeAt3Spawned) {
+      extraLifeAt3Spawned = true;
+      spawnExtraLifePickup();
+    }
+
+    if (lives > 0 && lives <= 1 && !extraLifeAt1Spawned) {
+      extraLifeAt1Spawned = true;
+      spawnExtraLifePickup();
+    }
+  }
+
   function damagePenguin(sourceX, labelText, isSealAttack = false) {
     if (invulnTimer > 0 || gameState !== "playing") return false;
 
@@ -1197,6 +1251,7 @@
     }
 
     lives = Math.max(0, lives - 1);
+    checkExtraLifeOpportunity();
     invulnTimer = 1.5;
     screenShake = 0.35;
     fishCombo = 0;
@@ -1244,6 +1299,7 @@
     invulnTimer = 1.6;
     cameraY = Math.min(0, penguin.y - viewH * 0.45);
     abyssWorldY = cameraY + viewH + 75;
+    checkExtraLifeOpportunity();
 
     if (sealBoss.active) {
       sealBoss.y = penguin.y + 240;
@@ -2556,6 +2612,40 @@
     const maxAbyssLag = cameraY + viewH + 56;
     if (abyssWorldY > maxAbyssLag) abyssWorldY = maxAbyssLag;
 
+    for (let i = 0; i < extraLifePickups.length; i++) {
+      const h = extraLifePickups[i];
+      if (h.collected || h.missed) continue;
+
+      if (!h.active) {
+        h.delay -= dt;
+        if (h.delay > 0) continue;
+
+        // Só aparece em uma posição livre dos pingentes de gelo.
+        const safePosition = findSafeExtraLifePosition();
+        if (!safePosition) continue;
+
+        h.x = safePosition.x;
+        h.y = safePosition.y;
+        h.active = true;
+        addPopup(h.x, h.y - 25, "VIDA EXTRA!", "#fb7185");
+      }
+
+      // O coração permanece fixo no mundo do jogo.
+      h.bob += dt * 4;
+
+      if (
+        lives < MAX_LIVES &&
+        Math.hypot(penguin.x - h.x, penguin.y - h.y) <= penguin.radius + h.r + 5
+      ) {
+        h.collected = true;
+        lives = Math.min(MAX_LIVES, lives + 1);
+        updateHud();
+        SoundEngine.playSpring();
+        spawnParticles(h.x, h.y, "#fb7185", 18, 1.1);
+        addPopup(h.x, h.y - 16, "+1 VIDA", "#fb7185");
+      }
+    }
+
     for (let i = 0; i < fishes.length; i++) {
       const f = fishes[i];
       if (f.collected || f.missed) continue;
@@ -3353,6 +3443,24 @@
       ctx.lineTo(-14, -5);
       ctx.lineTo(-14, 5);
       ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (let i = 0; i < extraLifePickups.length; i++) {
+      const h = extraLifePickups[i];
+      if (h.collected || h.missed || !h.active) continue;
+
+      ctx.save();
+      ctx.translate(h.x, h.y + Math.sin(h.bob) * 5);
+      ctx.scale(1.15, 1.15);
+      ctx.fillStyle = "#fb7185";
+      ctx.beginPath();
+      ctx.moveTo(0, 9);
+      ctx.bezierCurveTo(-4, 5, -12, 0, -10, -6);
+      ctx.bezierCurveTo(-8, -12, -1, -11, 0, -5);
+      ctx.bezierCurveTo(1, -11, 8, -12, 10, -6);
+      ctx.bezierCurveTo(12, 0, 4, 5, 0, 9);
       ctx.fill();
       ctx.restore();
     }
