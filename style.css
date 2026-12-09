@@ -631,7 +631,7 @@
 /* Tela inicial exclusiva do Penguin Ascent */
 .overlay.is-title {
   align-items: flex-end;
-  padding: 18px 14px max(22px, env(safe-area-inset-bottom));
+  padding: calc(18px + var(--ad-banner-height, 0px)) 14px max(22px, env(safe-area-inset-bottom));
   overflow: hidden;
   background: linear-gradient(180deg,
     rgba(3, 10, 27, 0.12) 0%,

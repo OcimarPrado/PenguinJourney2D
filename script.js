@@ -10,34 +10,70 @@
      2. CAMADA MODULAR DE MONETIZAÇÃO (AdBridge — PRONTA PARA ANDROID/CAPACITOR)
      ========================================================================= */
   const AdBridge = {
-    isNativeReady() {
-      return Boolean(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob);
-    },
-    showRewardedContinue(onReward) {
-      showToast("Exibindo recompensa de resgate (AdBridge)...");
-      setTimeout(() => {
-        showToast("Resgate ativado! +3 vidas restauradas!");
-        if (typeof onReward === "function") onReward(true);
-      }, 360);
-    },
-    showInterstitialBetweenLevels(completedLevelId, onComplete) {
-      if (completedLevelId % 2 === 0) {
-        showToast("Intervalo entre fases (AdBridge pronto)...");
-        setTimeout(() => {
-          if (typeof onComplete === "function") onComplete();
-        }, 300);
-      } else if (typeof onComplete === "function") {
-        onComplete();
-      }
-    }
-  };
+  isNativeReady() {
+    return Boolean(
+      window.PenguinAdMob &&
+      window.PenguinAdMob.isNative()
+    );
+  },
 
+  initialize() {
+    const ads = window.PenguinAdMob;
+    if (!ads || !ads.isNative()) return Promise.resolve(false);
+    return ads.initialize();
+  },
+
+  showBanner() {
+    const ads = window.PenguinAdMob;
+    if (ads && ads.isNative()) return ads.showBanner();
+  },
+
+  hideBanner() {
+    const ads = window.PenguinAdMob;
+    if (ads && ads.isNative()) return ads.hideBanner();
+  },
+
+  showRewardedContinue(onReward) {
+    const ads = window.PenguinAdMob;
+
+    if (!ads || !ads.isNative()) {
+      if (typeof onReward === "function") onReward(false);
+      return;
+    }
+
+    ads.showRewardedContinue(onReward);
+  },
+
+  showInterstitialBetweenLevels(completedLevelId, onComplete) {
+    const ads = window.PenguinAdMob;
+
+    if (!ads || !ads.isNative()) {
+      if (typeof onComplete === "function") onComplete();
+      return;
+    }
+
+    ads.showInterstitialBetweenLevels(completedLevelId, onComplete);
+  }
+};
   /* =========================================================================
      3. PERSISTÊNCIA LOCAL (PROGRESSO, CRISTAIS, ITENS, TEMPOS E SENSOR)
      ========================================================================= */
   const STORAGE_KEY = "penguin_ascent_ptbr_v5";
   const PROFILE_STORAGE_KEY = "penguin_ascent_player_profile_v1";
   const MAX_LIVES = 5;
+  function activateMenuAds() {
+  AdBridge.initialize().then((ready) => {
+    if (
+      ready &&
+      gameState === "title" &&
+      profileScreen &&
+      profileScreen.hidden
+    ) {
+      AdBridge.showBanner();
+    }
+  });
+}
+
 
   function loadSave() {
     const defaults = {
@@ -651,6 +687,7 @@
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
       savedPlayerProfile = profile;
       profileScreen.hidden = true;
+      activateMenuAds();
     } catch (_) {
       showProfileError("Não foi possível salvar seu perfil neste dispositivo.");
     }
@@ -734,6 +771,7 @@
 
       if (savedPlayerProfile) {
         profileScreen.hidden = true;
+        activateMenuAds();
       } else {
         profileForm.hidden = false;
         updateProfileContinue();
@@ -780,6 +818,7 @@
   let elapsedTimeSec = 0;
   let fishCount = 0;
   let totalFishInLevel = 0;
+  let perfectFishRewardEarnedThisRun = false;
   let fishCombo = 0;
   let comboTimer = 0;
   let levelCompletionHandled = false;
@@ -791,6 +830,10 @@
   let activeShield = false;
   let activeMagnet = false;
   let activeSpringBoost = false;
+  let activeHammer = false;
+  let activeHelmet = false;
+  let activeBalloonTimer = 0;
+  let activeGlueTimer = 0;
   let invulnTimer = 0;
 
   let windCycleTimer = 0;
@@ -806,7 +849,9 @@
     stunTimer: 0,
     swimPhase: 0,
     jawOpen: 0.45,
-    biteCooldown: 0
+    biteCooldown: 0,
+    attackTimer: 4.8,
+    lungeTimer: 0
   };
   let familySpawnTimer = 4.0;
   let familyAllies = [];
@@ -839,7 +884,12 @@
   let platforms = [];
   let icicles = [];
   let fishes = [];
+  let birds = [];
+  let ridingBird = null;
+  let birdSpawnTimer = 2.5;
+  let comboDiamonds = [];
   let extraLifePickups = [];
+  let artifactPickups = [];
   let extraLifeAt3Spawned = false;
   let extraLifeAt1Spawned = false;
   let particles = [];
@@ -984,7 +1034,16 @@
     platforms = [];
     icicles = [];
     fishes = [];
+    birds = [];
+    ridingBird = null;
+    birdSpawnTimer = 2.5;
+    comboDiamonds = [];
     extraLifePickups = [];
+    artifactPickups = [];
+    activeHammer = false;
+    activeHelmet = false;
+    activeBalloonTimer = 0;
+    activeGlueTimer = 0;
     extraLifeAt3Spawned = false;
     extraLifeAt1Spawned = false;
     particles = [];
@@ -1043,12 +1102,14 @@
 
     sealBoss.active = Boolean(lvl.hasSealBoss);
     sealBoss.x = viewW * 0.5;
-    sealBoss.y = startFloorY + 95;
+    sealBoss.y = penguin.y + 360;
     sealBoss.facing = 1;
     sealBoss.stunTimer = 0;
     sealBoss.swimPhase = 0;
     sealBoss.jawOpen = 0.45;
     sealBoss.biteCooldown = 0;
+    sealBoss.attackTimer = 4.8;
+    sealBoss.lungeTimer = 0;
     familySpawnTimer = 3.2;
 
     let cursorY = startFloorY;
@@ -1081,12 +1142,38 @@
         type: type,
         vx: vx,
         bounce: 0,
-        segments: type === "fragile" ? createFragileSegments() : null
+        segments: type === "fragile" ? createFragileSegments() : null,
+        geyser: lvl.id === 4 &&
+          (type === "solid" || type === "moving") &&
+          Math.random() < 0.28
+          ? { state: "charging", timer: 0.8 + Math.random() * 1.5 }
+          : null,
+        temporary: lvl.id >= 3 && lvl.id % 2 === 1 &&
+          (type === "solid" || type === "moving") &&
+          Math.random() < 0.12,
+        tempActive: true,
+        tempTimer: 4.5 + Math.random() * 3
       };
+      plat.spike = (lvl.id === 7 || lvl.id === 9) &&
+        type === "solid" &&
+        Math.random() < (lvl.id === 7 ? 0.13 : 0.20)
+        ? {
+            offsetX: Math.random() < 0.5 ? 18 : width - 18
+          }
+        : null;
+
       platforms.push(plat);
 
+
       // Pingentes de gelo afiados presos sob as plataformas
-      if (cursorY < startFloorY - 220 && Math.random() < lvl.icicleChance) {
+      const currentIcicleChance = lvl.id === 7 ? 0.27 : lvl.icicleChance;
+      const avoidSpikeIcicle = lvl.id === 7 && plat.spike;
+
+      if (
+        cursorY < startFloorY - 220 &&
+        !avoidSpikeIcicle &&
+        Math.random() < currentIcicleChance
+      ) {
         const onLeftEdge = Math.random() < 0.5;
         const offsetX = onLeftEdge ? 14 : width - 14;
         icicles.push({
@@ -1108,6 +1195,58 @@
           r: 11,
           collected: false,
           bob: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // Distribuição garantida e progressiva de artefatos nas fases 2 a 10.
+    if (lvl.id >= 2) {
+      const artifactCount = Math.min(5, Math.ceil((lvl.id - 1) / 2));
+
+      const safeArtifactPlatforms = platforms.filter((p) =>
+        (p.type === "solid" || p.type === "fragile") &&
+        !p.temporary &&
+        !p.spike &&
+        !p.geyser
+      );
+
+      const availableTypes = ["balloon"];
+
+      if (icicles.length > 0) availableTypes.push("helmet");
+      if (platforms.some((p) => p.type === "fragile")) {
+        availableTypes.push("glue");
+      }
+      if (
+        (lvl.id === 7 || lvl.id === 9) &&
+        platforms.some((p) => p.spike)
+      ) {
+        availableTypes.push("hammer");
+      }
+
+      for (let i = 0; i < artifactCount && safeArtifactPlatforms.length > 0; i++) {
+        let type = "balloon";
+
+        if (i === artifactCount - 1 && availableTypes.includes("hammer")) {
+          type = "hammer";
+        } else if (i % 3 === 1 && availableTypes.includes("helmet")) {
+          type = "helmet";
+        } else if (i % 3 === 2 && availableTypes.includes("glue")) {
+          type = "glue";
+        }
+
+        const platformIndex = Math.min(
+          safeArtifactPlatforms.length - 1,
+          Math.floor(((i + 1) * safeArtifactPlatforms.length) / (artifactCount + 1))
+        );
+        const plat = safeArtifactPlatforms[platformIndex];
+
+        artifactPickups.push({
+          type,
+          x: plat.x + plat.width * 0.5,
+          y: plat.y - 42,
+          r: 13,
+          bob: Math.random() * Math.PI * 2,
+          collected: false
         });
       }
     }
@@ -1314,7 +1453,7 @@
     const lvl = LEVELS[currentLevelIdx];
     const safeSpot = findSafePlatformNear(startFloorY - maxClimbedPx);
 
-    lives = Math.max(3, lives);
+    lives = MAX_LIVES;
     penguin.x = safeSpot.x;
     penguin.y = safeSpot.y;
     penguin.vx = 0;
@@ -1329,7 +1468,7 @@
     }
 
     spawnParticles(penguin.x, penguin.y, "#facc15", 24, 1.2);
-    addPopup(penguin.x, penguin.y - 24, "RESGATE ÁRTICO! +3 ❤️", "#facc15");
+    addPopup(penguin.x, penguin.y - 24, "RESGATE ÁRTICO! +5 ❤️", "#facc15");
     SoundEngine.playSpring();
     updateHud();
   }
@@ -1550,15 +1689,19 @@
       const fishPercent = totalFishInLevel > 0
         ? Math.floor((fishCount / totalFishInLevel) * 100)
         : 0;
-      const perfectFishRun = lvl.id === 1 &&
+      const perfectFishRun =
         totalFishInLevel > 0 &&
         fishCount >= totalFishInLevel;
 
       ovBadge.textContent = `FASE ${lvl.id} CONCLUÍDA · ${"★".repeat(stars)}${perfectFishRun ? " · 💎" : ""}`;
       ovTitle.textContent = "CUME ALCANÇADO!";
-      ovDesc.textContent = lvl.id === 1
-        ? `Peixes coletados: ${fishCount}/${totalFishInLevel} (${fishPercent}%). ${perfectFishRun ? "Coleta perfeita! Bônus de 1 diamante registrado." : "Colete mais peixes para conquistar até 3 estrelas."}`
-        : `Tempo na fase: ${formatStopwatch(elapsedTimeSec)}. Equipe itens para ${LEVELS[currentLevelIdx + 1].name}!`;
+      ovDesc.textContent =
+        `Tempo: ${formatStopwatch(elapsedTimeSec)}. Peixes coletados: ${fishCount}/${totalFishInLevel} (${fishPercent}%). ` +
+        (perfectFishRun
+          ? (perfectFishRewardEarnedThisRun
+            ? "Coleta perfeita! Você conquistou 1 diamante."
+            : "Coleta perfeita! O diamante desta fase já havia sido conquistado.")
+          : "Colete mais peixes para conquistar até 3 estrelas.");
       ovSummary.hidden = false;
       sumLevel.textContent = `${lvl.id}/10`;
       sumHeight.textContent = `${lvl.targetHeight}m`;
@@ -1576,20 +1719,22 @@
         (saveData.bestScores[lvl.id] || 0).toLocaleString("pt-BR");
       sumBestScore.parentElement.hidden = false;
 
-      if (lvl.id === 1) {
-        fishResultCount.textContent =
-          `${fishCount} / ${totalFishInLevel} PEIXES · ${fishPercent}%`;
+      fishResultCount.textContent =
+        `${fishCount} / ${totalFishInLevel} PEIXES · ${fishPercent}%`;
 
-        fishProgressFill.style.width = `${fishPercent}%`;
+      fishProgressFill.style.width = `${fishPercent}%`;
 
-        fishResultStars.innerHTML = Array.from(
-          { length: 3 },
-          (_, i) => `<span class="${i < stars ? "fish-star-earned" : "fish-star-empty"}">${i < stars ? "★" : "☆"}</span>`
-        ).join("");
+      fishResultStars.innerHTML = Array.from(
+        { length: 3 },
+        (_, i) => `<span class="${i < stars ? "fish-star-earned" : "fish-star-empty"}">${i < stars ? "★" : "☆"}</span>`
+      ).join("");
 
-        fishResultBonus.hidden = !perfectFishRun;
-        ovFishResult.hidden = false;
-      }
+      fishResultBonus.hidden = !perfectFishRun;
+      fishResultBonus.lastElementChild.textContent =
+        perfectFishRewardEarnedThisRun
+          ? "COLETA PERFEITA! DIAMANTE CONQUISTADO!"
+          : "COLETA PERFEITA! DIAMANTE JÁ CONQUISTADO!";
+      ovFishResult.hidden = false;
 
       renderShopItems();
       ovRewardBox.hidden = false;
@@ -1637,19 +1782,14 @@
   function calculateLevelStars() {
     if (totalFishInLevel <= 0) return 1;
 
-    if (LEVELS[currentLevelIdx].id === 1) {
-      const percentage = fishCount / totalFishInLevel;
-      if (percentage >= 0.75) return 3;
-      if (percentage >= 0.50) return 2;
-      return 1;
-    }
-
-    if (fishCount >= Math.ceil(totalFishInLevel * 0.75)) return 3;
-    if (fishCount >= Math.ceil(totalFishInLevel * 0.35)) return 2;
+    const percentage = fishCount / totalFishInLevel;
+    if (percentage >= 0.75) return 3;
+    if (percentage >= 0.50) return 2;
     return 1;
   }
 
   function startLevel(idx, keepScore) {
+    perfectFishRewardEarnedThisRun = false;
     currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
     score = 0; // Cada fase possui sua própria pontuação.
     levelCompletionHandled = false;
@@ -1661,6 +1801,7 @@
     SoundEngine.altitudeRatio = 0;
     SoundEngine.unlock();
 
+    AdBridge.hideBanner();
     generateLevel(currentLevelIdx);
     gameState = "playing";
     overlay.hidden = true;
@@ -2196,7 +2337,12 @@
     for (let i = 0; i < activeSnow; i++) {
       const s = snowParticles[i];
       s.sway += dt * 1.9;
-      s.x += (currentWindVx * 1.15 + Math.sin(s.sway) * 20) * dt;
+
+      const snowWind = lvl.id === 3
+        ? (windWarningActive ? windNextDir * 24 : currentWindVx * 1.6)
+        : currentWindVx * 1.15;
+
+      s.x += (snowWind + Math.sin(s.sway) * 20) * dt;
       s.y += s.vy * dt;
       if (s.y > viewH) {
         s.y = -6;
@@ -2219,6 +2365,8 @@
 
     elapsedTimeSec += dt;
     if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+    if (activeBalloonTimer > 0) activeBalloonTimer = Math.max(0, activeBalloonTimer - dt);
+    if (activeGlueTimer > 0) activeGlueTimer = Math.max(0, activeGlueTimer - dt);
 
     // Ciclo de rajadas de vento com aviso visual prévio
     if (lvl.windForce > 0) {
@@ -2243,6 +2391,47 @@
       currentWindVx = 0;
     }
     updateStatusPills();
+
+    // Aves voadoras nas fases ímpares 3, 5, 7 e 9.
+    if ([3, 5, 7, 9].includes(lvl.id)) {
+      birdSpawnTimer -= dt;
+
+      if (birdSpawnTimer <= 0 && birds.length < 2) {
+        const direction = Math.random() < 0.5 ? 1 : -1;
+        birds.push({
+          x: direction > 0 ? -28 : viewW + 28,
+          y: Math.max(
+            cameraY + 35,
+            penguin.y - (55 + Math.random() * 35)
+          ),
+          direction,
+          speed: 90 + lvl.id * 12 + Math.random() * 35,
+          wingPhase: Math.random() * Math.PI * 2
+        });
+
+        birdSpawnTimer = 6.2 - lvl.id * 0.28 + Math.random() * 1.5;
+      }
+    } else {
+      birds = [];
+    }
+
+    for (let i = birds.length - 1; i >= 0; i--) {
+      const bird = birds[i];
+      bird.dx = bird.direction * bird.speed * 0.60 * dt;
+      bird.x += bird.dx;
+      bird.wingPhase += dt * 13;
+
+      if (
+        (bird.direction > 0 && bird.x > viewW + 35) ||
+        (bird.direction < 0 && bird.x < -35)
+      ) {
+        if (ridingBird === bird) {
+          ridingBird = null;
+          penguin.vy = lvl.jumpImpulse * 0.65;
+        }
+        birds.splice(i, 1);
+      }
+    }
 
     // O combo não expira por tempo. Só termina quando um peixe é perdido.
 
@@ -2270,9 +2459,11 @@
     if (dragControl.targetX !== null && axis === 0) {
       const diffX = dragControl.targetX - penguin.x;
       const desiredVx = Math.max(-maxHorizSpeed * 1.35, Math.min(maxHorizSpeed * 1.35, diffX * 13));
-      penguin.vx += (desiredVx + currentWindVx * 0.7 - penguin.vx) * Math.min(1, 22 * dt);
+      const windEffect = lvl.id === 3 ? 1.2 : 0.7;
+      penguin.vx += (desiredVx + currentWindVx * windEffect - penguin.vx) * Math.min(1, 22 * dt);
     } else {
-      const targetVx = axis * maxHorizSpeed + currentWindVx;
+      const windEffect = lvl.id === 3 ? 1.35 : 1;
+      const targetVx = axis * maxHorizSpeed + currentWindVx * windEffect;
       penguin.vx += (targetVx - penguin.vx) * Math.min(1, 16 * dt);
     }
 
@@ -2280,9 +2471,21 @@
     else if (penguin.vx > 14) penguin.facing = 1;
 
     const prevY = penguin.y;
-    penguin.vy = Math.min(920, penguin.vy + lvl.gravity * dt);
     penguin.x += penguin.vx * dt;
-    penguin.y += penguin.vy * dt;
+
+    if (ridingBird && birds.includes(ridingBird)) {
+      penguin.x = ridingBird.x + ridingBird.offsetX;
+      penguin.y = ridingBird.y - 8 - penguin.radius;
+      penguin.vy = 0;
+    } else {
+      ridingBird = null;
+      if (activeBalloonTimer > 0) {
+        penguin.vy = -135;
+      } else {
+        penguin.vy = Math.min(920, penguin.vy + lvl.gravity * dt);
+      }
+      penguin.y += penguin.vy * dt;
+    }
 
     if (penguin.x < -penguin.radius) {
       penguin.x = viewW + penguin.radius;
@@ -2296,6 +2499,51 @@
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
       if (p.bounce > 0) p.bounce = Math.max(0, p.bounce - dt * 4.5);
+
+      if (p.temporary) {
+        if (p.tempActive) {
+          p.tempTimer -= dt;
+
+          if (p.tempTimer <= 0) {
+            const playerStanding =
+              Math.abs((penguin.y + penguin.radius) - p.y) < 9 &&
+              penguin.x + penguin.radius * 0.58 > p.x &&
+              penguin.x - penguin.radius * 0.58 < p.x + p.width;
+
+            if (playerStanding) {
+              p.tempTimer = 0.25;
+            } else {
+              p.tempActive = false;
+              p.tempTimer = 2.4;
+            }
+          }
+        } else {
+          p.tempTimer -= dt;
+
+          if (p.tempTimer <= 0) {
+            p.tempActive = true;
+            p.tempTimer = 4.5 + Math.random() * 3;
+          }
+        }
+      }
+
+      if (lvl.id === 4 && p.geyser) {
+        p.geyser.timer -= dt;
+
+        if (p.geyser.timer <= 0) {
+          if (p.geyser.state === "charging") {
+            p.geyser.state = "erupting";
+            p.geyser.timer = 0.8;
+            spawnParticles(p.x + p.width / 2, p.y - 8, "#5eead4", 10, 0.8);
+          } else if (p.geyser.state === "erupting") {
+            p.geyser.state = "cooldown";
+            p.geyser.timer = 2.5;
+          } else {
+            p.geyser.state = "charging";
+            p.geyser.timer = 1.2 + Math.random() * 1.5;
+          }
+        }
+      }
 
       if (p.type === "moving") {
         p.x += p.vx * dt;
@@ -2325,8 +2573,37 @@
       }
     }
 
+    // Pouso nas costas das aves: somente durante a descida.
+    let landedOnBird = false;
+    if (!ridingBird && penguin.vy >= 0) {
+      const prevFootY = prevY + penguin.radius;
+      const currFootY = penguin.y + penguin.radius;
+
+      for (let i = 0; i < birds.length; i++) {
+        const bird = birds[i];
+        const birdTop = bird.y - 8;
+        if (
+          prevFootY <= birdTop + 4 &&
+          currFootY >= birdTop &&
+          penguin.x + penguin.radius * 0.55 > bird.x - 13 &&
+          penguin.x - penguin.radius * 0.55 < bird.x + 13
+        ) {
+          penguin.y = birdTop - penguin.radius;
+          penguin.vy = LEVELS[currentLevelIdx].jumpImpulse * 0.85;
+          ridingBird = null;
+          landedOnBird = true;
+          penguin.squashX = 0.72;
+          penguin.squashY = 1.30;
+          SoundEngine.playJump();
+          spawnParticles(penguin.x, birdTop, "#bae6fd", 7, 0.7);
+          spawnParticles(penguin.x, birdTop, "#bae6fd", 5, 0.55);
+          break;
+        }
+      }
+    }
+
     // Colisão com plataformas (ponte vermelha: cai APENAS o segmento exato sob os pés)
-    if (penguin.vy >= 0) {
+    if (penguin.vy >= 0 && !landedOnBird) {
       const prevFootY = prevY + penguin.radius;
       const currFootY = penguin.y + penguin.radius;
       const footLeft = penguin.x - penguin.radius * 0.58;
@@ -2334,6 +2611,7 @@
 
       for (let i = 0; i < platforms.length; i++) {
         const p = platforms[i];
+        if (p.temporary && !p.tempActive) continue;
         if (prevFootY > p.y + 12 || currFootY < p.y) continue;
 
         if (p.type === "fragile" && p.segments) {
@@ -2363,7 +2641,7 @@
             penguin.squashY = 1.30;
             p.bounce = 1;
 
-            if (landedSeg.state === "intact") {
+            if (landedSeg.state === "intact" && activeGlueTimer <= 0) {
               landedSeg.state = "shaking";
               landedSeg.timer = 0.35;
               SoundEngine.playIceCrack();
@@ -2424,6 +2702,7 @@
             ) {
               saveData.crystals += 1;
               saveData.perfectFishRewardsClaimed[lvl.id] = true;
+              perfectFishRewardEarnedThisRun = true;
             }
 
             saveData.bestHeights[lvl.id] = lvl.targetHeight;
@@ -2454,7 +2733,15 @@
             return;
           }
 
-          if (p.type === "spring") {
+          if (lvl.id === 4 && p.geyser && p.geyser.state === "erupting") {
+            penguin.vy = lvl.jumpImpulse * 1.35;
+            p.geyser.state = "cooldown";
+            p.geyser.timer = 2.5;
+            penguin.squashX = 0.66;
+            penguin.squashY = 1.42;
+            SoundEngine.playSpring();
+            spawnParticles(penguin.x, p.y - 8, "#5eead4", 20, 1.2);
+          } else if (p.type === "spring") {
             penguin.vy = lvl.springImpulse;
             penguin.squashX = 0.68;
             penguin.squashY = 1.38;
@@ -2472,6 +2759,32 @@
       }
     }
 
+    // Espinhos coloridos nas fases 7 e 9
+    for (let i = 0; i < platforms.length; i++) {
+      const p = platforms[i];
+      if (!p.spike || (p.temporary && !p.tempActive)) continue;
+
+      const spikeX = p.x + p.spike.offsetX;
+      const spikeY = p.y - 7;
+
+      if (
+        Math.abs(penguin.x - spikeX) < penguin.radius + 13 &&
+        Math.abs((penguin.y + penguin.radius * 0.25) - spikeY) <
+          penguin.radius + 8
+      ) {
+        if (activeHammer) {
+          p.spike = null;
+          activeHammer = false;
+          spawnParticles(spikeX, spikeY, "#fbbf24", 16, 1);
+          addPopup(spikeX, spikeY - 20, "ESPINHO QUEBRADO!", "#fbbf24");
+          SoundEngine.playIceCrack();
+        } else if (damagePenguin(spikeX, "ESPINHOS!", false)) {
+          return;
+        }
+        break;
+      }
+    }
+
     // Pingentes de gelo presos sob as plataformas
     for (let i = 0; i < icicles.length; i++) {
       const ic = icicles[i];
@@ -2482,42 +2795,84 @@
       if (ic.hit) continue;
       if (Math.abs(penguin.x - ic.x) < penguin.radius + ic.w * 0.42 && Math.abs(penguin.y - ic.y) < penguin.radius + ic.h * 0.42) {
         ic.hit = true;
-        if (damagePenguin(ic.x, "PINGENTE!", false)) return;
+        if (activeHelmet) {
+          activeHelmet = false;
+          spawnParticles(ic.x, ic.y, "#bae6fd", 16, 1);
+          addPopup(ic.x, ic.y - 20, "PINGENTE QUEBRADO!", "#bae6fd");
+          SoundEngine.playIceCrack();
+        } else if (damagePenguin(ic.x, "PINGENTE!", false)) {
+          return;
+        }
       }
     }
 
     // Fase 10: Foca-leopardo predadora subindo de baixo para cima + familiares jogando gelo nela
     if (sealBoss.active) {
-      sealBoss.swimPhase += dt * 6.0;
-      if (sealBoss.biteCooldown > 0) sealBoss.biteCooldown = Math.max(0, sealBoss.biteCooldown - dt);
+      const bossProgress = Math.max(
+        0,
+        Math.min(1, maxClimbedPx / Math.max(1, lvl.targetHeight * PX_PER_METER))
+      );
+
+      // A foca começa distante e fica progressivamente mais agressiva.
+      const safeGap = 360 - bossProgress * 170;
+      const attackInterval = 5.2 - bossProgress * 3.0;
+
+      sealBoss.swimPhase += dt * (4.2 + bossProgress * 3.2);
+      if (sealBoss.biteCooldown > 0) {
+        sealBoss.biteCooldown = Math.max(0, sealBoss.biteCooldown - dt);
+      }
 
       const dxToPenguin = penguin.x - sealBoss.x;
       if (Math.abs(dxToPenguin) > 4) {
         sealBoss.facing = dxToPenguin >= 0 ? 1 : -1;
       }
 
-      const desiredSealX = penguin.x + Math.sin(sealBoss.swimPhase * 0.45) * 42;
-      sealBoss.x += (Math.max(42, Math.min(viewW - 42, desiredSealX)) - sealBoss.x) * Math.min(1, 3.4 * dt);
-
-      const distToPenguin = Math.hypot(penguin.x - sealBoss.x, penguin.y - sealBoss.y);
-      const targetJaw = sealBoss.stunTimer > 0
-        ? 0.15
-        : (distToPenguin < 140 ? 0.95 : 0.42 + Math.sin(sealBoss.swimPhase * 1.4) * 0.18);
-      sealBoss.jawOpen += (targetJaw - sealBoss.jawOpen) * Math.min(1, 10 * dt);
-
       if (sealBoss.stunTimer > 0) {
         sealBoss.stunTimer = Math.max(0, sealBoss.stunTimer - dt);
+        sealBoss.lungeTimer = 0;
         sealBoss.y += 155 * dt;
       } else {
-        const climbChaseSpeed = 128;
-        sealBoss.y -= climbChaseSpeed * dt;
-        const maxGapBelow = penguin.y + 230;
-        if (sealBoss.y > maxGapBelow) {
-          sealBoss.y = maxGapBelow;
+        sealBoss.attackTimer -= dt;
+
+        if (sealBoss.attackTimer <= 0 && sealBoss.lungeTimer <= 0) {
+          sealBoss.lungeTimer = 0.52;
+          sealBoss.attackTimer = attackInterval;
         }
+
+        if (sealBoss.lungeTimer > 0) {
+          sealBoss.lungeTimer = Math.max(0, sealBoss.lungeTimer - dt);
+        }
+
+        const isLunging = sealBoss.lungeTimer > 0;
+        const targetGap = Math.max(82, safeGap - (isLunging ? 105 : 0));
+        const desiredSealY = penguin.y + targetGap;
+        const verticalFollow = isLunging ? 2.8 : 1.25 + bossProgress * 0.75;
+
+        sealBoss.y += (desiredSealY - sealBoss.y) * Math.min(1, verticalFollow * dt);
+
+        const sway = Math.sin(sealBoss.swimPhase * 0.45) * (isLunging ? 12 : 42);
+        const desiredSealX = penguin.x + sway;
+        const horizontalFollow = isLunging ? 7.5 : 2.4 + bossProgress * 2.2;
+
+        sealBoss.x += (
+          Math.max(42, Math.min(viewW - 42, desiredSealX)) - sealBoss.x
+        ) * Math.min(1, horizontalFollow * dt);
       }
 
-      if (distToPenguin < penguin.radius + 26 && sealBoss.stunTimer <= 0 && sealBoss.biteCooldown <= 0) {
+      const distToPenguin = Math.hypot(
+        penguin.x - sealBoss.x,
+        penguin.y - sealBoss.y
+      );
+
+      const targetJaw = sealBoss.stunTimer > 0
+        ? 0.15
+        : (sealBoss.lungeTimer > 0 || distToPenguin < 155
+          ? 1.0
+          : 0.32 + Math.sin(sealBoss.swimPhase * 1.4) * 0.12);
+
+      sealBoss.jawOpen += (targetJaw - sealBoss.jawOpen) * Math.min(1, 10 * dt);
+
+      if (distToPenguin < penguin.radius + 32 && sealBoss.stunTimer <= 0 && sealBoss.biteCooldown <= 0) {
         sealBoss.biteCooldown = 1.2;
         sealBoss.jawOpen = 1.0;
         if (damagePenguin(sealBoss.x, "MORDIDA DA FOCA!", true)) return;
@@ -2570,7 +2925,7 @@
         pr.y += pr.vy * dt;
         pr.rot += dt * 10;
 
-        if (Math.hypot(pr.x - sealBoss.x, pr.y - sealBoss.y) < 32) {
+        if (Math.hypot(pr.x - sealBoss.x, pr.y - sealBoss.y) < 40) {
           sealBoss.stunTimer = 2.7;
           sealBoss.y += 76;
           score += 120;
@@ -2611,6 +2966,34 @@
     abyssWorldY -= lvl.abyssSpeed * dt;
     const maxAbyssLag = cameraY + viewH + 56;
     if (abyssWorldY > maxAbyssLag) abyssWorldY = maxAbyssLag;
+
+    for (let i = artifactPickups.length - 1; i >= 0; i--) {
+      const item = artifactPickups[i];
+      item.bob += dt * 3.2;
+
+      if (Math.hypot(penguin.x - item.x, penguin.y - item.y) <= penguin.radius + item.r + 4) {
+        if (item.type === "hammer") {
+          activeHammer = true;
+          addPopup(item.x, item.y - 20, "MARTELO!", "#fbbf24");
+        } else if (item.type === "helmet") {
+          activeHelmet = true;
+          addPopup(item.x, item.y - 20, "CAPACETE!", "#bae6fd");
+        } else if (item.type === "balloon") {
+          activeBalloonTimer = 5;
+          penguin.vy = -135;
+          addPopup(item.x, item.y - 20, "BALÃO: 5s!", "#60a5fa");
+        } else if (item.type === "glue") {
+          activeGlueTimer = 8;
+          addPopup(item.x, item.y - 20, "COLA: 8s!", "#facc15");
+        }
+
+        SoundEngine.playSpring();
+        spawnParticles(item.x, item.y, "#fde68a", 14, 0.9);
+        artifactPickups.splice(i, 1);
+      } else if (item.y > cameraY + viewH + 70) {
+        artifactPickups.splice(i, 1);
+      }
+    }
 
     for (let i = 0; i < extraLifePickups.length; i++) {
       const h = extraLifePickups[i];
@@ -2679,6 +3062,50 @@
         SoundEngine.playFish(fishCombo);
         spawnParticles(f.x, f.y, "#facc15", 12, 1.0);
         addPopup(f.x, f.y - 12, fishCombo > 1 ? `+${pts} (x${fishCombo})` : `+${pts}`, "#facc15");
+
+        if (fishCombo % 5 === 0) {
+          let diamondX = f.x;
+
+          for (let attempt = 0; attempt < 20; attempt++) {
+            const candidateX = 24 + Math.random() * (viewW - 48);
+            if (Math.abs(candidateX - f.x) >= viewW * 0.28) {
+              diamondX = candidateX;
+              break;
+            }
+          }
+
+          const diamondY = f.y - (75 + Math.random() * 65);
+
+          comboDiamonds.push({
+            x: diamondX,
+            y: diamondY,
+            r: 12,
+            bob: Math.random() * Math.PI * 2,
+            collected: false
+          });
+
+          addPopup(diamondX, diamondY - 18, "DIAMANTE!", "#67e8f9");
+        }
+      }
+    }
+
+    for (let i = comboDiamonds.length - 1; i >= 0; i--) {
+      const d = comboDiamonds[i];
+      if (d.collected) {
+        comboDiamonds.splice(i, 1);
+        continue;
+      }
+
+      d.bob += dt * 3.5;
+
+      if (Math.hypot(penguin.x - d.x, penguin.y - d.y) <= penguin.radius + d.r) {
+        d.collected = true;
+        saveData.crystals += 1;
+        persistSave();
+        updateHud();
+        SoundEngine.playSpring();
+        spawnParticles(d.x, d.y, "#67e8f9", 16, 1.0);
+        addPopup(d.x, d.y - 18, "+1 CRISTAL", "#67e8f9");
       }
     }
 
@@ -2717,7 +3144,7 @@
 
     ctx.save();
     ctx.translate(sealBoss.x, sealBoss.y);
-    ctx.scale(sealBoss.facing, 1);
+    ctx.scale(sealBoss.facing * 1.22, 1.22);
     if (sealBoss.stunTimer > 0) ctx.globalAlpha = 0.78;
 
     // 1. Cauda traseira bifurcada com nadadeiras
@@ -2992,6 +3419,7 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, viewW, viewH);
 
+    if (lvl.id !== 2) {
     for (let i = 0; i < starsBg.length; i++) {
       const st = starsBg[i];
       const sx = st.x * viewW;
@@ -3015,6 +3443,8 @@
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    }
 
     if (lvl.id === 1) {
       ctx.save();
@@ -3260,8 +3690,908 @@
       ctx.fillRect(0, 0, viewW, viewH);
 
       ctx.restore();
+    } else if (lvl.id === 2) {
+      // GELEIRA AZUL — montanhas orgânicas e cenário aberto.
+      ctx.save();
+
+      // Luz natural difusa.
+      const sunGlow = ctx.createRadialGradient(
+        viewW * 0.52, viewH * 0.20, 2,
+        viewW * 0.52, viewH * 0.20, viewW * 0.72
+      );
+      sunGlow.addColorStop(0, "rgba(255, 255, 255, 0.58)");
+      sunGlow.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Cordilheira distante com contornos suaves.
+      const farY = ((-cameraY * 0.07) % 150) - 75;
+
+      const farGradient = ctx.createLinearGradient(
+        0, viewH * 0.22, 0, viewH
+      );
+      farGradient.addColorStop(0, "#c9edfb");
+      farGradient.addColorStop(1, "#78b9dc");
+      ctx.fillStyle = farGradient;
+
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.69 + farY);
+      ctx.bezierCurveTo(
+        viewW * 0.09, viewH * 0.62 + farY,
+        viewW * 0.10, viewH * 0.39 + farY,
+        viewW * 0.20, viewH * 0.35 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.30, viewH * 0.34 + farY,
+        viewW * 0.34, viewH * 0.57 + farY,
+        viewW * 0.43, viewH * 0.53 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.49, viewH * 0.50 + farY,
+        viewW * 0.50, viewH * 0.27 + farY,
+        viewW * 0.59, viewH * 0.26 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.70, viewH * 0.27 + farY,
+        viewW * 0.73, viewH * 0.52 + farY,
+        viewW * 0.82, viewH * 0.49 + farY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.91, viewH * 0.46 + farY,
+        viewW * 0.92, viewH * 0.36 + farY,
+        viewW, viewH * 0.40 + farY
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neve nos cumes distantes: pontas preservadas.
+      ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+
+      function drawIcePeak(x, y, width, height) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(
+          x - width * 0.12, y + height * 0.16,
+          x - width * 0.28, y + height * 0.34,
+          x - width * 0.50, y + height * 0.48
+        );
+        ctx.lineTo(x - width * 0.24, y + height * 0.40);
+        ctx.lineTo(x - width * 0.08, y + height * 0.53);
+        ctx.lineTo(x + width * 0.08, y + height * 0.39);
+        ctx.lineTo(x + width * 0.28, y + height * 0.48);
+        ctx.bezierCurveTo(
+          x + width * 0.12, y + height * 0.27,
+          x + width * 0.08, y + height * 0.13,
+          x, y
+        );
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      drawIcePeak(viewW * 0.20, viewH * 0.35 + farY, viewW * 0.15, viewH * 0.17);
+      drawIcePeak(viewW * 0.59, viewH * 0.26 + farY, viewW * 0.17, viewH * 0.20);
+      drawIcePeak(viewW * 0.92, viewH * 0.36 + farY, viewW * 0.14, viewH * 0.16);
+
+      // Pequenos bandos de pássaros voando ao fundo.
+      const drawBird = (x, y, size, phase) => {
+        const wing = Math.sin(phase) * size * 0.75;
+
+        ctx.beginPath();
+        ctx.moveTo(x - size, y);
+        ctx.quadraticCurveTo(
+          x - size * 0.48, y - wing, x, y
+        );
+        ctx.quadraticCurveTo(
+          x + size * 0.48, y - wing, x + size, y
+        );
+        ctx.stroke();
+      };
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(35, 75, 98, 0.72)";
+      ctx.lineWidth = Math.max(1.2, viewW * 0.003);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // Primeiro bando: voa da esquerda para a direita.
+      for (let i = 0; i < 3; i++) {
+        const x = (
+          timeElapsed * viewW * 0.055 +
+          i * viewW * 0.045 +
+          viewW * 0.12
+        ) % (viewW + 50) - 25;
+
+        const y = viewH * 0.34 +
+          Math.sin(timeElapsed * 1.3 + i * 1.7) * viewH * 0.012;
+
+        drawBird(x, y, viewW * 0.012, timeElapsed * 7 + i);
+      }
+
+      // Segundo bando: voa na direção contrária.
+      for (let i = 0; i < 3; i++) {
+        const x = viewW + 25 - (
+          (timeElapsed * viewW * 0.042 +
+          i * viewW * 0.05 +
+          viewW * 0.25) % (viewW + 50)
+        );
+
+        const y = viewH * 0.41 +
+          Math.sin(timeElapsed * 1.1 + i * 1.9) * viewH * 0.01;
+
+        drawBird(x, y, viewW * 0.010, timeElapsed * 6.5 + i + 2);
+      }
+
+      ctx.restore();
+
+      // Montanhas intermediárias com curvas mais largas e naturais.
+      const midY = ((-cameraY * 0.16) % 190) - 95;
+
+      const midGradient = ctx.createLinearGradient(
+        0, viewH * 0.40, 0, viewH
+      );
+      midGradient.addColorStop(0, "#a8d9f2");
+      midGradient.addColorStop(1, "#4d9fc9");
+      ctx.fillStyle = midGradient;
+
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.82 + midY);
+      ctx.bezierCurveTo(
+        viewW * 0.10, viewH * 0.78 + midY,
+        viewW * 0.13, viewH * 0.57 + midY,
+        viewW * 0.25, viewH * 0.55 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.36, viewH * 0.53 + midY,
+        viewW * 0.37, viewH * 0.72 + midY,
+        viewW * 0.47, viewH * 0.68 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.56, viewH * 0.65 + midY,
+        viewW * 0.57, viewH * 0.43 + midY,
+        viewW * 0.68, viewH * 0.44 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.80, viewH * 0.45 + midY,
+        viewW * 0.82, viewH * 0.68 + midY,
+        viewW * 0.91, viewH * 0.65 + midY
+      );
+      ctx.bezierCurveTo(
+        viewW * 0.96, viewH * 0.63 + midY,
+        viewW * 0.98, viewH * 0.57 + midY,
+        viewW, viewH * 0.55 + midY
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neve acompanhando as curvas das montanhas.
+      ctx.fillStyle = "rgba(239, 251, 255, 0.82)";
+
+      drawIcePeak(
+        viewW * 0.25, viewH * 0.55 + midY,
+        viewW * 0.19, viewH * 0.15
+      );
+      drawIcePeak(
+        viewW * 0.68, viewH * 0.44 + midY,
+        viewW * 0.21, viewH * 0.17
+      );
+
+      ctx.restore();
+    } else if (lvl.id === 3) {
+      // FENDAS DO VENTO — cordilheira alpina durante uma forte tempestade.
+      ctx.save();
+
+      const farShift = ((-cameraY * 0.055) % 180);
+      const midShift = ((-cameraY * 0.115) % 230);
+      const nearShift = ((-cameraY * 0.19) % 280);
+      const cloudDrift = (timeElapsed * 5) % (viewW * 1.5);
+
+      // Céu atmosférico: azul profundo no alto e horizonte gelado.
+      const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+      sky.addColorStop(0, "#172b43");
+      sky.addColorStop(0.30, "#385873");
+      sky.addColorStop(0.68, "#7898ad");
+      sky.addColorStop(1, "#b9d1dc");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Claridade difusa atrás das montanhas.
+      const horizonLight = ctx.createRadialGradient(
+        viewW * 0.52, viewH * 0.43, 0,
+        viewW * 0.52, viewH * 0.43, viewW * 0.8
+      );
+      horizonLight.addColorStop(0, "rgba(220, 241, 250, 0.30)");
+      horizonLight.addColorStop(0.45, "rgba(175, 211, 229, 0.10)");
+      horizonLight.addColorStop(1, "rgba(175, 211, 229, 0)");
+      ctx.fillStyle = horizonLight;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Nuvens pesadas, em diferentes planos.
+      function drawStormCloud(x, y, scale, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+
+        const cloud = ctx.createLinearGradient(0, -35, 0, 35);
+        cloud.addColorStop(0, "#526d83");
+        cloud.addColorStop(0.55, "#344d65");
+        cloud.addColorStop(1, "#263d55");
+        ctx.fillStyle = cloud;
+
+        ctx.beginPath();
+        ctx.moveTo(-100, 12);
+        ctx.bezierCurveTo(-112, -5, -91, -22, -66, -20);
+        ctx.bezierCurveTo(-58, -47, -18, -52, 0, -29);
+        ctx.bezierCurveTo(19, -51, 57, -40, 61, -17);
+        ctx.bezierCurveTo(93, -20, 111, -2, 101, 17);
+        ctx.bezierCurveTo(77, 31, 31, 25, 0, 30);
+        ctx.bezierCurveTo(-40, 28, -78, 34, -100, 12);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(190, 216, 230, 0.13)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-65, -13);
+        ctx.bezierCurveTo(-35, -37, -12, -31, 2, -19);
+        ctx.bezierCurveTo(28, -38, 51, -28, 61, -12);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      drawStormCloud(viewW * 0.20 - cloudDrift * 0.20, viewH * 0.15, 0.90, 0.65);
+      drawStormCloud(viewW * 0.72 - cloudDrift * 0.14, viewH * 0.23, 1.15, 0.48);
+      drawStormCloud(viewW * 0.45 - cloudDrift * 0.10, viewH * 0.07, 0.72, 0.42);
+
+      // Cordilheira distante: formas suaves e azuladas pela atmosfera.
+      const farGrad = ctx.createLinearGradient(0, viewH * 0.18, 0, viewH * 0.82);
+      farGrad.addColorStop(0, "#a9c5d4");
+      farGrad.addColorStop(0.55, "#66869e");
+      farGrad.addColorStop(1, "#49677f");
+      ctx.fillStyle = farGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.72);
+      ctx.lineTo(viewW * 0.08, viewH * 0.48 + farShift);
+      ctx.lineTo(viewW * 0.15, viewH * 0.54 + farShift);
+      ctx.lineTo(viewW * 0.29, viewH * 0.23 + farShift);
+      ctx.lineTo(viewW * 0.38, viewH * 0.43 + farShift);
+      ctx.lineTo(viewW * 0.51, viewH * 0.16 + farShift);
+      ctx.lineTo(viewW * 0.61, viewH * 0.39 + farShift);
+      ctx.lineTo(viewW * 0.75, viewH * 0.20 + farShift);
+      ctx.lineTo(viewW * 0.85, viewH * 0.45 + farShift);
+      ctx.lineTo(viewW * 0.94, viewH * 0.31 + farShift);
+      ctx.lineTo(viewW, viewH * 0.49 + farShift);
+      ctx.lineTo(viewW, viewH);
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Faces de sombra nas montanhas distantes.
+      ctx.fillStyle = "rgba(40, 69, 94, 0.38)";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.29, viewH * 0.23 + farShift);
+      ctx.lineTo(viewW * 0.38, viewH * 0.43 + farShift);
+      ctx.lineTo(viewW * 0.33, viewH * 0.39 + farShift);
+      ctx.lineTo(viewW * 0.27, viewH * 0.36 + farShift);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.51, viewH * 0.16 + farShift);
+      ctx.lineTo(viewW * 0.61, viewH * 0.39 + farShift);
+      ctx.lineTo(viewW * 0.55, viewH * 0.34 + farShift);
+      ctx.lineTo(viewW * 0.48, viewH * 0.29 + farShift);
+      ctx.closePath();
+      ctx.fill();
+
+      // Capas de neve nos picos distantes.
+      ctx.fillStyle = "#e8f4f7";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.29, viewH * 0.23 + farShift);
+      ctx.lineTo(viewW * 0.265, viewH * 0.34 + farShift);
+      ctx.lineTo(viewW * 0.29, viewH * 0.315 + farShift);
+      ctx.lineTo(viewW * 0.315, viewH * 0.34 + farShift);
+      ctx.lineTo(viewW * 0.34, viewH * 0.37 + farShift);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.51, viewH * 0.16 + farShift);
+      ctx.lineTo(viewW * 0.475, viewH * 0.29 + farShift);
+      ctx.lineTo(viewW * 0.505, viewH * 0.265 + farShift);
+      ctx.lineTo(viewW * 0.53, viewH * 0.30 + farShift);
+      ctx.lineTo(viewW * 0.565, viewH * 0.34 + farShift);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.75, viewH * 0.20 + farShift);
+      ctx.lineTo(viewW * 0.72, viewH * 0.31 + farShift);
+      ctx.lineTo(viewW * 0.75, viewH * 0.29 + farShift);
+      ctx.lineTo(viewW * 0.78, viewH * 0.34 + farShift);
+      ctx.closePath();
+      ctx.fill();
+
+      // Montanhas intermediárias: mais escuras e com recortes naturais.
+      const middleGrad = ctx.createLinearGradient(0, viewH * 0.30, 0, viewH);
+      middleGrad.addColorStop(0, "#6d8ba1");
+      middleGrad.addColorStop(0.48, "#496a84");
+      middleGrad.addColorStop(1, "#304e69");
+      ctx.fillStyle = middleGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.70 + midShift);
+      ctx.bezierCurveTo(
+        viewW * 0.10, viewH * 0.58 + midShift,
+        viewW * 0.12, viewH * 0.50 + midShift,
+        viewW * 0.25, viewH * 0.57 + midShift
+      );
+      ctx.lineTo(viewW * 0.38, viewH * 0.36 + midShift);
+      ctx.lineTo(viewW * 0.47, viewH * 0.53 + midShift);
+      ctx.lineTo(viewW * 0.60, viewH * 0.34 + midShift);
+      ctx.lineTo(viewW * 0.72, viewH * 0.56 + midShift);
+      ctx.lineTo(viewW * 0.84, viewH * 0.40 + midShift);
+      ctx.bezierCurveTo(
+        viewW * 0.91, viewH * 0.48 + midShift,
+        viewW * 0.96, viewH * 0.55 + midShift,
+        viewW, viewH * 0.51 + midShift
+      );
+      ctx.lineTo(viewW, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neve nas cristas intermediárias.
+      ctx.fillStyle = "#e3f1f5";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.25, viewH * 0.57 + midShift);
+      ctx.lineTo(viewW * 0.38, viewH * 0.36 + midShift);
+      ctx.lineTo(viewW * 0.35, viewH * 0.48 + midShift);
+      ctx.lineTo(viewW * 0.31, viewH * 0.47 + midShift);
+      ctx.lineTo(viewW * 0.28, viewH * 0.54 + midShift);
+      ctx.lineTo(viewW * 0.25, viewH * 0.57 + midShift);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.60, viewH * 0.34 + midShift);
+      ctx.lineTo(viewW * 0.72, viewH * 0.56 + midShift);
+      ctx.lineTo(viewW * 0.67, viewH * 0.50 + midShift);
+      ctx.lineTo(viewW * 0.64, viewH * 0.48 + midShift);
+      ctx.lineTo(viewW * 0.61, viewH * 0.43 + midShift);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.84, viewH * 0.40 + midShift);
+      ctx.lineTo(viewW * 0.91, viewH * 0.52 + midShift);
+      ctx.lineTo(viewW * 0.86, viewH * 0.48 + midShift);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cortes de sombra nas encostas para criar volume.
+      ctx.strokeStyle = "rgba(20, 45, 67, 0.34)";
+      ctx.lineWidth = Math.max(2, viewW * 0.012);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.39, viewH * 0.43 + midShift);
+      ctx.lineTo(viewW * 0.35, viewH * 0.59 + midShift);
+      ctx.lineTo(viewW * 0.42, viewH * 0.68 + midShift);
+      ctx.moveTo(viewW * 0.61, viewH * 0.43 + midShift);
+      ctx.lineTo(viewW * 0.66, viewH * 0.61 + midShift);
+      ctx.lineTo(viewW * 0.62, viewH * 0.70 + midShift);
+      ctx.stroke();
+
+      // Encostas próximas emolduram a passagem sem fechar o centro.
+      const nearGrad = ctx.createLinearGradient(0, viewH * 0.55, 0, viewH);
+      nearGrad.addColorStop(0, "#466780");
+      nearGrad.addColorStop(1, "#203d57");
+      ctx.fillStyle = nearGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, viewH);
+      ctx.lineTo(0, viewH * 0.75 + nearShift);
+      ctx.bezierCurveTo(
+        viewW * 0.10, viewH * 0.68 + nearShift,
+        viewW * 0.15, viewH * 0.78 + nearShift,
+        viewW * 0.23, viewH * 0.84 + nearShift
+      );
+      ctx.lineTo(viewW * 0.34, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(viewW, viewH);
+      ctx.lineTo(viewW, viewH * 0.73 + nearShift);
+      ctx.bezierCurveTo(
+        viewW * 0.90, viewH * 0.66 + nearShift,
+        viewW * 0.84, viewH * 0.77 + nearShift,
+        viewW * 0.77, viewH * 0.84 + nearShift
+      );
+      ctx.lineTo(viewW * 0.66, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neve acumulada nas bordas das encostas próximas.
+      ctx.strokeStyle = "rgba(226, 242, 248, 0.78)";
+      ctx.lineWidth = Math.max(3, viewW * 0.014);
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.75 + nearShift);
+      ctx.bezierCurveTo(
+        viewW * 0.10, viewH * 0.68 + nearShift,
+        viewW * 0.15, viewH * 0.78 + nearShift,
+        viewW * 0.23, viewH * 0.84 + nearShift
+      );
+      ctx.moveTo(viewW, viewH * 0.73 + nearShift);
+      ctx.bezierCurveTo(
+        viewW * 0.90, viewH * 0.66 + nearShift,
+        viewW * 0.84, viewH * 0.77 + nearShift,
+        viewW * 0.77, viewH * 0.84 + nearShift
+      );
+      ctx.stroke();
+
+      // Névoa baixa entre as montanhas.
+      const mist = ctx.createLinearGradient(0, viewH * 0.55, 0, viewH * 0.85);
+      mist.addColorStop(0, "rgba(218, 239, 247, 0)");
+      mist.addColorStop(0.55, "rgba(218, 239, 247, 0.17)");
+      mist.addColorStop(1, "rgba(218, 239, 247, 0)");
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, viewH * 0.52, viewW, viewH * 0.34);
+
+      // Pequenos flocos distantes atravessando a paisagem.
+      ctx.fillStyle = "rgba(240, 250, 255, 0.42)";
+      for (let i = 0; i < 24; i++) {
+        const x = (i * 83 + timeElapsed * (12 + (i % 4) * 5)) % viewW;
+        const y = (i * 47 + Math.sin(timeElapsed * 0.35 + i) * 8) % (viewH * 0.82);
+        const r = i % 5 === 0 ? 2 : 1;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    } else if (lvl.id >= 4 && lvl.id <= 10) {
+      // CENÁRIOS EXCLUSIVOS DAS FASES 4 A 10.
+      ctx.save();
+
+      const t = timeElapsed;
+      const parallax = (factor, range) =>
+        ((-cameraY * factor) % range + range) % range;
+
+      function drawRidge(base, amplitude, shift, color, phase = 0) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, viewH);
+        ctx.lineTo(0, base + Math.sin(phase) * amplitude + shift);
+
+        for (let x = 0; x <= viewW + 20; x += viewW / 8) {
+          const y = base
+            + Math.sin(x * 0.012 + phase) * amplitude
+            + Math.sin(x * 0.025 + phase * 0.7) * amplitude * 0.3
+            + shift;
+          ctx.lineTo(x, y);
+        }
+
+        ctx.lineTo(viewW, viewH);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawCrystal(x, y, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.shadowColor = color;
+        ctx.shadowBlur = size * 0.55;
+
+        const grad = ctx.createLinearGradient(-size * 0.5, 0, size * 0.5, 0);
+        grad.addColorStop(0, "#164e63");
+        grad.addColorStop(0.45, color);
+        grad.addColorStop(1, "#ecfeff");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, -size);
+        ctx.lineTo(size * 0.38, -size * 0.25);
+        ctx.lineTo(size * 0.27, size * 0.75);
+        ctx.lineTo(-size * 0.28, size * 0.75);
+        ctx.lineTo(-size * 0.4, -size * 0.2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255,255,255,0.48)";
+        ctx.beginPath();
+        ctx.moveTo(0, -size);
+        ctx.lineTo(0, size * 0.65);
+        ctx.lineTo(-size * 0.28, size * 0.75);
+        ctx.lineTo(-size * 0.4, -size * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCloud(x, y, scale, color, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 24 * scale, 0, Math.PI * 2);
+        ctx.arc(x + 24 * scale, y - 10 * scale, 31 * scale, 0, Math.PI * 2);
+        ctx.arc(x + 56 * scale, y, 23 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (lvl.id === 4) {
+        // FASE 4 — CAVERNAS DE CRISTAL.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#071525");
+        bg.addColorStop(0.55, "#102b46");
+        bg.addColorStop(1, "#06111f");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const glow = ctx.createRadialGradient(
+          viewW * 0.5, viewH * 0.48, 5,
+          viewW * 0.5, viewH * 0.48, viewW * 0.75
+        );
+        glow.addColorStop(0, "rgba(45,212,191,0.16)");
+        glow.addColorStop(1, "rgba(7,21,37,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Silhuetas de rocha nas paredes.
+        ctx.fillStyle = "#091827";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(viewW * 0.18, 0);
+        ctx.lineTo(viewW * 0.13, viewH * 0.18);
+        ctx.lineTo(viewW * 0.21, viewH * 0.34);
+        ctx.lineTo(viewW * 0.12, viewH * 0.55);
+        ctx.lineTo(viewW * 0.19, viewH * 0.78);
+        ctx.lineTo(viewW * 0.10, viewH);
+        ctx.lineTo(0, viewH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(viewW, 0);
+        ctx.lineTo(viewW * 0.82, 0);
+        ctx.lineTo(viewW * 0.87, viewH * 0.2);
+        ctx.lineTo(viewW * 0.79, viewH * 0.39);
+        ctx.lineTo(viewW * 0.9, viewH * 0.59);
+        ctx.lineTo(viewW * 0.82, viewH * 0.82);
+        ctx.lineTo(viewW * 0.91, viewH);
+        ctx.lineTo(viewW, viewH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cristais nas paredes.
+        const crystalShift = parallax(0.16, viewH);
+        for (let i = 0; i < 7; i++) {
+          const y = (i * viewH * 0.19 + crystalShift) % (viewH + 80) - 40;
+          drawCrystal(viewW * (i % 2 ? 0.88 : 0.12), y, 24 + (i % 3) * 9,
+            i % 2 ? "#a78bfa" : "#5eead4");
+        }
+
+        // Estalactites no teto.
+        ctx.fillStyle = "#1e4960";
+        for (let i = 0; i < 9; i++) {
+          const x = i * viewW / 8;
+          const h = 18 + (i % 3) * 17;
+          ctx.beginPath();
+          ctx.moveTo(x - 12, 0);
+          ctx.lineTo(x + 12, 0);
+          ctx.lineTo(x, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Partículas luminosas suspensas.
+        for (let i = 0; i < 22; i++) {
+          const x = (i * 71 + Math.sin(t + i) * 12) % viewW;
+          const y = (i * 53 - t * (5 + i % 4) + viewH * 3) % viewH;
+          ctx.fillStyle = `rgba(153,246,228,${0.25 + 0.35 * Math.sin(t * 2 + i) ** 2})`;
+          ctx.beginPath();
+          ctx.arc(x, y, i % 4 === 0 ? 2.5 : 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+      } else if (lvl.id === 5) {
+        // FASE 5 — GLACIAR.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#b8e8f8");
+        bg.addColorStop(0.48, "#4c9fc4");
+        bg.addColorStop(1, "#123e62");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const sun = ctx.createRadialGradient(
+          viewW * 0.72, viewH * 0.2, 2,
+          viewW * 0.72, viewH * 0.2, viewW * 0.65
+        );
+        sun.addColorStop(0, "rgba(255,255,255,0.65)");
+        sun.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        drawRidge(viewH * 0.43, 48, parallax(0.06, 150), "#b9e9f7", 1);
+        drawRidge(viewH * 0.62, 65, parallax(0.14, 190), "#579fc2", 3);
+        drawRidge(viewH * 0.82, 45, parallax(0.25, 230), "#1d6087", 5);
+
+        // Fendas profundas no gelo.
+        ctx.strokeStyle = "rgba(10,65,105,0.48)";
+        ctx.lineWidth = 5;
+        for (let i = 0; i < 5; i++) {
+          const x = viewW * (0.12 + i * 0.19);
+          const y = viewH * 0.59 + parallax(0.18, 100);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 12, y + 35);
+          ctx.lineTo(x + 7, y + 68);
+          ctx.lineTo(x - 8, y + 105);
+          ctx.stroke();
+        }
+
+        // Reflexos verticais no gelo.
+        ctx.strokeStyle = "rgba(224,250,255,0.24)";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 12; i++) {
+          const x = (i * 97 + 20) % viewW;
+          const y = (i * 61 + parallax(0.1, viewH)) % viewH;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 8, y + 35 + (i % 3) * 12);
+          ctx.stroke();
+        }
+
+      } else if (lvl.id === 6) {
+        // FASE 6 — TEMPESTADE ÁRTICA.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#101e35");
+        bg.addColorStop(0.55, "#344e69");
+        bg.addColorStop(1, "#8ca9bb");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const stormShift = (t * 13) % (viewW * 1.5);
+        drawCloud(viewW * 0.18 - stormShift * 0.3, viewH * 0.2, 1.2, "#263c55", 0.8);
+        drawCloud(viewW * 0.72 - stormShift * 0.22, viewH * 0.32, 1.5, "#1c3049", 0.72);
+        drawCloud(viewW * 0.42 - stormShift * 0.15, viewH * 0.08, 1, "#405b73", 0.7);
+
+        drawRidge(viewH * 0.55, 65, parallax(0.08, 170), "#718ba0", 2);
+        drawRidge(viewH * 0.76, 75, parallax(0.18, 220), "#344e68", 4);
+        drawRidge(viewH * 0.91, 40, parallax(0.28, 260), "#20374f", 6);
+
+        // Rajos ocasionais, discretos.
+        const flash = Math.max(0, Math.sin(t * 0.65 + 1) - 0.985) * 35;
+        if (flash > 0) {
+          ctx.fillStyle = `rgba(210,235,255,${flash / 100})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+          ctx.strokeStyle = "rgba(225,245,255,0.8)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(viewW * 0.72, viewH * 0.18);
+          ctx.lineTo(viewW * 0.66, viewH * 0.32);
+          ctx.lineTo(viewW * 0.72, viewH * 0.32);
+          ctx.lineTo(viewW * 0.62, viewH * 0.49);
+          ctx.stroke();
+        }
+
+        // Neve inclinada pelo vento.
+        ctx.strokeStyle = "rgba(235,248,255,0.48)";
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 35; i++) {
+          const x = (i * 53 + t * 65) % viewW;
+          const y = (i * 79 + t * 95) % viewH;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 9, y + 4);
+          ctx.stroke();
+        }
+
+      } else if (lvl.id === 7) {
+        // FASE 7 — AURORA BOREAL.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#07162b");
+        bg.addColorStop(0.55, "#102e4a");
+        bg.addColorStop(1, "#244d68");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Faixas ondulantes da aurora.
+        for (let band = 0; band < 4; band++) {
+          ctx.beginPath();
+          for (let x = 0; x <= viewW; x += 12) {
+            const y = viewH * (0.2 + band * 0.075)
+              + Math.sin(x * 0.012 + t * 0.65 + band) * 23
+              + Math.sin(x * 0.025 - t * 0.35) * 9;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = band % 2
+            ? "rgba(74,222,128,0.18)"
+            : "rgba(45,212,191,0.23)";
+          ctx.lineWidth = 18 + band * 5;
+          ctx.shadowColor = "#34d399";
+          ctx.shadowBlur = 24;
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+
+        drawRidge(viewH * 0.62, 55, parallax(0.08, 180), "#294e69", 2);
+        drawRidge(viewH * 0.79, 65, parallax(0.18, 220), "#172f4a", 5);
+        drawRidge(viewH * 0.94, 35, parallax(0.28, 260), "#0b2038", 7);
+
+        // Estrelas.
+        for (let i = 0; i < 42; i++) {
+          const x = (i * 79) % viewW;
+          const y = (i * 47) % (viewH * 0.58);
+          const a = 0.35 + 0.5 * Math.sin(t * 2 + i) ** 2;
+          ctx.fillStyle = `rgba(240,250,255,${a})`;
+          ctx.beginPath();
+          ctx.arc(x, y, i % 6 === 0 ? 2 : 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+      } else if (lvl.id === 8) {
+        // FASE 8 — RUÍNAS CONGELADAS.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#182d48");
+        bg.addColorStop(0.5, "#547d99");
+        bg.addColorStop(1, "#a7d4e5");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        drawRidge(viewH * 0.52, 42, parallax(0.07, 170), "#a7cbd9", 2);
+        drawRidge(viewH * 0.83, 55, parallax(0.16, 220), "#365d79", 4);
+
+        // Templo antigo ao fundo.
+        const ruinY = viewH * 0.42 + parallax(0.12, 120) * 0.35;
+        ctx.fillStyle = "#304e66";
+        ctx.fillRect(viewW * 0.27, ruinY, viewW * 0.46, viewH * 0.34);
+        ctx.fillRect(viewW * 0.21, ruinY - 13, viewW * 0.58, 15);
+
+        // Colunas e capitéis.
+        for (let i = 0; i < 5; i++) {
+          const x = viewW * (0.29 + i * 0.105);
+          ctx.fillStyle = i % 2 ? "#6d91a5" : "#829fb0";
+          ctx.fillRect(x, ruinY + 8, viewW * 0.035, viewH * 0.32);
+          ctx.fillRect(x - 4, ruinY + 5, viewW * 0.035 + 8, 7);
+          ctx.fillStyle = "rgba(220,245,255,0.35)";
+          ctx.fillRect(x + 4, ruinY + 12, 3, viewH * 0.28);
+        }
+
+        // Arco central.
+        ctx.strokeStyle = "#b8dce9";
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(viewW * 0.5, ruinY + 62, viewW * 0.12, Math.PI, 0);
+        ctx.stroke();
+
+        // Gelo cobrindo partes das ruínas.
+        ctx.strokeStyle = "rgba(210,244,255,0.72)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(viewW * 0.22, ruinY + 16);
+        ctx.lineTo(viewW * 0.26, ruinY + 43);
+        ctx.lineTo(viewW * 0.23, ruinY + 65);
+        ctx.moveTo(viewW * 0.77, ruinY + 10);
+        ctx.lineTo(viewW * 0.73, ruinY + 39);
+        ctx.lineTo(viewW * 0.78, ruinY + 58);
+        ctx.stroke();
+
+      } else if (lvl.id === 9) {
+        // FASE 9 — PICOS CELESTIAIS.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#23466a");
+        bg.addColorStop(0.42, "#8abbd3");
+        bg.addColorStop(0.72, "#d9eff7");
+        bg.addColorStop(1, "#527d9b");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const light = ctx.createRadialGradient(
+          viewW * 0.52, viewH * 0.25, 2,
+          viewW * 0.52, viewH * 0.25, viewW * 0.75
+        );
+        light.addColorStop(0, "rgba(255,255,255,0.5)");
+        light.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        drawRidge(viewH * 0.52, 85, parallax(0.06, 180), "#d7edf5", 1);
+        drawRidge(viewH * 0.72, 95, parallax(0.15, 220), "#709bb7", 3);
+        drawRidge(viewH * 0.94, 55, parallax(0.27, 270), "#315b7a", 5);
+
+        // Nuvens passando abaixo dos picos.
+        drawCloud((viewW * 0.2 + t * 8) % (viewW + 160) - 80, viewH * 0.72, 1.7, "#f2fbff", 0.65);
+        drawCloud((viewW * 0.75 - t * 6 + viewW) % (viewW + 180) - 90, viewH * 0.82, 2, "#eaf8ff", 0.55);
+        drawCloud(viewW * 0.48, viewH * 0.62 + Math.sin(t) * 8, 1.2, "#ffffff", 0.4);
+
+      } else if (lvl.id === 10) {
+        // FASE 10 — CUME CELESTIAL.
+        const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+        bg.addColorStop(0, "#101b3d");
+        bg.addColorStop(0.42, "#435f91");
+        bg.addColorStop(0.75, "#a6cde0");
+        bg.addColorStop(1, "#e4f6ff");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Halo atrás do cume.
+        const halo = ctx.createRadialGradient(
+          viewW * 0.5, viewH * 0.38, 4,
+          viewW * 0.5, viewH * 0.38, viewW * 0.55
+        );
+        halo.addColorStop(0, "rgba(255,246,200,0.62)");
+        halo.addColorStop(0.35, "rgba(147,197,253,0.22)");
+        halo.addColorStop(1, "rgba(147,197,253,0)");
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Montanhas monumentais.
+        drawRidge(viewH * 0.62, 65, parallax(0.07, 190), "#9dbbd5", 2);
+
+        ctx.fillStyle = "#365b80";
+        ctx.beginPath();
+        ctx.moveTo(0, viewH);
+        ctx.lineTo(0, viewH * 0.85);
+        ctx.lineTo(viewW * 0.23, viewH * 0.57);
+        ctx.lineTo(viewW * 0.38, viewH * 0.69);
+        ctx.lineTo(viewW * 0.52, viewH * 0.25);
+        ctx.lineTo(viewW * 0.68, viewH * 0.66);
+        ctx.lineTo(viewW * 0.84, viewH * 0.48);
+        ctx.lineTo(viewW, viewH * 0.75);
+        ctx.lineTo(viewW, viewH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Neve brilhante no pico central.
+        ctx.fillStyle = "#f0fbff";
+        ctx.beginPath();
+        ctx.moveTo(viewW * 0.52, viewH * 0.25);
+        ctx.lineTo(viewW * 0.46, viewH * 0.48);
+        ctx.lineTo(viewW * 0.50, viewH * 0.44);
+        ctx.lineTo(viewW * 0.54, viewH * 0.48);
+        ctx.lineTo(viewW * 0.59, viewH * 0.53);
+        ctx.closePath();
+        ctx.fill();
+
+        // Raios de luz suaves.
+        ctx.save();
+        ctx.translate(viewW * 0.5, viewH * 0.36);
+        ctx.rotate(Math.sin(t * 0.2) * 0.04);
+        ctx.fillStyle = "rgba(255,245,210,0.07)";
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(i * 35 - 18, viewH * 0.8);
+          ctx.lineTo(i * 35 + 18, viewH * 0.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Estrelas e partículas do cume.
+        for (let i = 0; i < 28; i++) {
+          const x = (i * 83 + Math.sin(t + i) * 10) % viewW;
+          const y = (i * 59 + t * (2 + i % 3)) % (viewH * 0.55);
+          ctx.fillStyle = `rgba(255,255,230,${0.3 + 0.5 * Math.sin(t + i) ** 2})`;
+          ctx.beginPath();
+          ctx.arc(x, y, i % 5 === 0 ? 2 : 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
     } else {
-      // Cenário original das demais fases, preservado.
+      // Cenário genérico de segurança para níveis não mapeados.
       const farShift = (cameraY * 0.18) % 180;
       ctx.fillStyle = pal.mountainFar;
       ctx.beginPath();
@@ -3291,28 +4621,34 @@
     ctx.fillStyle = pal.snow;
     for (let i = 0; i < activeSnow; i++) {
       const s = snowParticles[i];
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
 
-    if (gameState === "playing" && (windWarningActive || Math.abs(currentWindVx) >= 18)) {
-      const dir = windWarningActive ? windNextDir : Math.sign(currentWindVx);
-      const edgeX = dir > 0 ? 12 : viewW - 12;
-      ctx.save();
-      ctx.strokeStyle = windWarningActive ? "rgba(250, 204, 21, 0.55)" : "rgba(251, 113, 133, 0.65)";
-      ctx.lineWidth = 2.5;
-      for (let wy = 110; wy < viewH - 90; wy += 75) {
-        const shift = ((timeElapsed * (windWarningActive ? 60 : 180)) % 26) * dir;
+      if (lvl.id === 3) {
+        const windDir = windWarningActive
+          ? windNextDir
+          : Math.sign(currentWindVx);
+
+        const windStrength = windWarningActive
+          ? 0.22
+          : Math.min(1, Math.abs(currentWindVx) / 70);
+
+        const drift = windDir * windStrength * 9;
+        const fall = 3 + windStrength * 2;
+
         ctx.beginPath();
-        ctx.moveTo(edgeX, wy);
-        ctx.lineTo(edgeX + shift, wy);
+        ctx.moveTo(s.x - drift, s.y - fall);
+        ctx.lineTo(s.x, s.y);
+        ctx.lineWidth = Math.max(1, s.r * 0.8);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = pal.snow;
         ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.restore();
     }
 
-    ctx.save();
+     ctx.save();
     const shakeX = screenShake > 0 ? (Math.random() - 0.5) * 10 : 0;
     const shakeY = screenShake > 0 ? (Math.random() - 0.5) * 10 : 0;
     ctx.translate(shakeX, -cameraY + shakeY);
@@ -3320,6 +4656,7 @@
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
       if (p.y < cameraY - 90 || p.y > cameraY + viewH + 110) continue;
+      if (p.temporary && !p.tempActive) continue;
 
       const py = p.y + Math.sin(p.bounce * Math.PI) * 4;
 
@@ -3381,6 +4718,9 @@
         ctx.closePath();
         ctx.fill();
       } else {
+        if (p.temporary && p.tempTimer < 1.2 &&
+            Math.floor(timeElapsed * 10) % 2 === 0) continue;
+
         let topCol = pal.solidTop;
         let bodyCol = pal.solidBody;
         if (p.type === "moving") {
@@ -3407,10 +4747,133 @@
           ctx.roundRect(p.x + p.width * 0.5 - 13, py - 6, 26, 7, 3.5);
           ctx.fill();
         }
+
+        if (p.spike) {
+          ctx.save();
+          ctx.translate(p.x + p.spike.offsetX, py);
+
+          const spikeColors = ["#fb923c", "#c084fc", "#f472b6"];
+
+          for (let j = 0; j < 3; j++) {
+            const sx = (j - 1) * 10;
+            ctx.beginPath();
+            ctx.moveTo(sx - 6, 3);
+            ctx.lineTo(sx, -14);
+            ctx.lineTo(sx + 6, 3);
+            ctx.closePath();
+            ctx.fillStyle = spikeColors[j];
+            ctx.fill();
+            ctx.strokeStyle = "#581c87";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
       }
     }
 
-    for (let i = 0; i < icicles.length; i++) {
+    // Aves voando pelo cenário.
+    for (let i = 0; i < birds.length; i++) {
+      const bird = birds[i];
+
+      ctx.save();
+      ctx.translate(bird.x, bird.y);
+      ctx.scale(bird.direction, 1);
+
+      // Corpo
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 13, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cabeça
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.arc(9, -5, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Barriga
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.ellipse(1, 3, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Asa animada
+      ctx.save();
+      ctx.translate(-2, -3);
+      ctx.rotate(Math.sin(bird.wingPhase) * 0.65);
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.ellipse(-2, -5, 9, 4, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Bico
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(14, -5);
+      ctx.lineTo(21, -3);
+      ctx.lineTo(14, -1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Olho
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(11, -6, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Gêiseres das Cavernas de Cristal
+  if (lvl.id === 4) {
+    for (let i = 0; i < platforms.length; i++) {
+      const p = platforms[i];
+      if (!p.geyser || p.y < cameraY - 150 || p.y > cameraY + viewH + 100) continue;
+
+      const gx = p.x + p.width / 2;
+      const gy = p.y;
+      const active = p.geyser.state === "erupting";
+      const charging = p.geyser.state === "charging";
+      const pulse = 0.65 + Math.sin(timeElapsed * 8 + i) * 0.2;
+
+      ctx.save();
+      ctx.globalAlpha = active ? 0.95 : charging ? pulse : 0.3;
+      ctx.fillStyle = "#5eead4";
+      ctx.shadowColor = "#5eead4";
+      ctx.shadowBlur = active ? 22 : charging ? 12 : 3;
+
+      ctx.beginPath();
+      ctx.ellipse(gx, gy + 2, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (active) {
+        const height = 65 + Math.sin(timeElapsed * 18 + i) * 10;
+        ctx.globalAlpha = 0.8;
+        ctx.fillRect(gx - 7, gy - height, 14, height);
+
+        for (let j = 0; j < 4; j++) {
+          const offset = Math.sin(timeElapsed * 12 + j * 2 + i) * 9;
+          ctx.beginPath();
+          ctx.arc(gx + offset, gy - 12 - j * 16, 3 + j * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (charging) {
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 16 + pulse * 5, Math.PI, Math.PI * 2);
+        ctx.strokeStyle = "#99f6e4";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  for (let i = 0; i < icicles.length; i++) {
       const ic = icicles[i];
       if (ic.hit || ic.y < cameraY - 60 || ic.y > cameraY + viewH + 60) continue;
       ctx.save();
@@ -3444,6 +4907,59 @@
       ctx.lineTo(-14, 5);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+
+    const artifactIcons = {
+      hammer: "🔨",
+      helmet: "🪖",
+      balloon: "🎈",
+      glue: "🧴"
+    };
+
+    for (let i = 0; i < artifactPickups.length; i++) {
+      const item = artifactPickups[i];
+      if (item.y < cameraY - 60 || item.y > cameraY + viewH + 60) continue;
+
+      ctx.save();
+      ctx.translate(item.x, item.y + Math.sin(item.bob) * 5);
+      ctx.shadowColor = "#fde68a";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.font = "22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(artifactIcons[item.type], 0, 1);
+      ctx.restore();
+    }
+
+    for (let i = 0; i < comboDiamonds.length; i++) {
+      const d = comboDiamonds[i];
+      if (d.collected || d.y < cameraY - 60 || d.y > cameraY + viewH + 60) continue;
+
+      ctx.save();
+      ctx.translate(d.x, d.y + Math.sin(d.bob) * 6);
+      ctx.rotate(Math.sin(d.bob * 0.7) * 0.12);
+      ctx.shadowColor = "#67e8f9";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ecfeff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -3533,11 +5049,14 @@
     }
     ctx.globalAlpha = 1;
 
-    const abyssGrad = ctx.createLinearGradient(0, abyssWorldY - 45, 0, abyssWorldY + 25);
-    abyssGrad.addColorStop(0, "rgba(251, 113, 133, 0)");
-    abyssGrad.addColorStop(1, "rgba(225, 29, 72, 0.45)");
-    ctx.fillStyle = abyssGrad;
-    ctx.fillRect(0, abyssWorldY - 45, viewW, 70);
+    // Cortina vermelha do abismo: mantida apenas nas fases 5 a 9.
+    if (lvl.id >= 5 && lvl.id <= 9) {
+      const abyssGrad = ctx.createLinearGradient(0, abyssWorldY - 45, 0, abyssWorldY + 25);
+      abyssGrad.addColorStop(0, "rgba(251, 113, 133, 0)");
+      abyssGrad.addColorStop(1, "rgba(225, 29, 72, 0.45)");
+      ctx.fillStyle = abyssGrad;
+      ctx.fillRect(0, abyssWorldY - 45, viewW, 70);
+    }
 
     ctx.restore();
   }
@@ -3593,7 +5112,12 @@
       keys.right = true;
       dragControl.targetX = null;
     } else if (e.code === "Space" || e.code === "Enter") {
-      if (gameState !== "playing" && gameState !== "paused") {
+      if (gameState === "playing" && ridingBird) {
+        e.preventDefault();
+        ridingBird = null;
+        penguin.vy = LEVELS[currentLevelIdx].jumpImpulse;
+        SoundEngine.playJump();
+      } else if (gameState !== "playing" && gameState !== "paused") {
         e.preventDefault();
         btnPrimary.click();
       }
@@ -3616,6 +5140,11 @@
     if (gameState !== "playing") return;
     if (e.button === 0 || e.pointerType === "touch" || e.pointerType === "pen") {
       e.preventDefault();
+      if (ridingBird) {
+        ridingBird = null;
+        penguin.vy = LEVELS[currentLevelIdx].jumpImpulse;
+        SoundEngine.playJump();
+      }
       dragControl.activeId = e.pointerId;
       dragControl.lastX = e.clientX;
       dragControl.targetX = penguin.x;

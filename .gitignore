@@ -15,3 +15,11 @@ Thumbs.db
 # Ferramentas e editores
 .vscode/
 .idea/
+
+
+# Arquivos gerados e backups do projeto
+www/
+assets/levels.bak/
+*.backup-*
+admob-bridge-test.js
+esbuild-test.js

@@ -7,12 +7,12 @@
   targetHeight: 550,
   rewardCrystals: 30,
   palette: {
-    skyTop: "#031029",
-    skyBottom: "#0c356a",
-    mountainFar: "#071c40",
-    mountainNear: "#0b2c5e",
-    aurora: "rgba(56, 189, 248, 0.17)",
-    snow: "rgba(224, 242, 254, 0.72)",
+    skyTop: "#b9e8ff",
+    skyBottom: "#eaf8ff",
+    mountainFar: "#a8d9f2",
+    mountainNear: "#8bc9e8",
+    aurora: "rgba(56, 189, 248, 0)",
+    snow: "rgba(255, 255, 255, 0.85)",
     solidTop: "#bae6fd",
     solidBody: "#0369a1"
   },

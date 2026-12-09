@@ -1,0 +1,3 @@
+PENGUIN ASCENT - ARTES DAS FASES
+10 ilustracoes individuais com o pinguim, sem classificacao por estrelas embutida.
+As estrelas de progresso devem ser desenhadas pelo jogo conforme saveData.bestStars.
