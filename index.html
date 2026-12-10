@@ -284,6 +284,18 @@
         aria-label="Animação de fundo da tela de derrota">
       </video>
 
+      <video
+        id="victory-video"
+        class="victory-video"
+        hidden
+        playsinline
+        preload="auto"
+        aria-label="Vídeo de vitória da fase">
+      </video>
+      <button type="button" id="btn-skip-cinematic" class="btn-sub" hidden>
+        PULAR VÍDEO
+      </button>
+
       <!-- Guia rápido na tela inicial -->
       <div class="info-grid" id="ov-guide">
         <div class="info-box">
@@ -374,8 +386,13 @@
           <button type="button" class="btn-sub" id="btn-options">OPÇÕES &amp; SENSOR</button>
         </div>
         <button type="button" class="btn-sub" id="btn-restart" hidden>REINICIAR FASE (R)</button>
+
       </div>
     </div>
+
+    <button type="button" class="btn-sub" id="btn-home-gameover" hidden>
+      VOLTAR AO INÍCIO
+    </button>
   </section>
 </div>
 

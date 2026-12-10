@@ -513,11 +513,14 @@
   const fishResultBonus = document.getElementById("fish-result-bonus");
 
   const btnPrimary = document.getElementById("btn-primary");
+  const victoryVideo = document.getElementById("victory-video");
+  const btnSkipCinematic = document.getElementById("btn-skip-cinematic");
   const btnReward = document.getElementById("btn-reward");
   const btnNavPair = document.getElementById("btn-nav-pair");
   const btnLevels = document.getElementById("btn-levels");
   const btnOptions = document.getElementById("btn-options");
   const btnRestart = document.getElementById("btn-restart");
+  const btnHomeGameover = document.getElementById("btn-home-gameover");
 
   const optSensor = document.getElementById("opt-sensor");
   const optSensitivity = document.getElementById("opt-sensitivity");
@@ -1899,7 +1902,75 @@
     }
   }
 
+  function playVictoryCinematic(onComplete) {
+    if (!victoryVideo || !btnSkipCinematic) {
+      if (typeof onComplete === "function") onComplete();
+      return;
+    }
+
+    const isFinal = currentLevelIdx === LEVELS.length - 1;
+    const videoPath = isFinal
+      ? "assets/videos/ending.mp4"
+      : "assets/videos/win.mp4";
+
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+
+      victoryVideo.pause();
+      victoryVideo.onended = null;
+      victoryVideo.onerror = null;
+      btnSkipCinematic.onclick = null;
+
+      victoryVideo.removeAttribute("src");
+      victoryVideo.load();
+      victoryVideo.hidden = true;
+      btnSkipCinematic.hidden = true;
+      overlay.classList.remove("is-cinematic");
+
+      if (typeof onComplete === "function") onComplete();
+    };
+
+    SoundEngine.stopMusic();
+    gameState = "cinematic";
+    overlay.hidden = false;
+    overlay.classList.add("is-cinematic");
+
+    victoryVideo.hidden = false;
+    victoryVideo.muted = false;
+    victoryVideo.src = videoPath;
+    btnSkipCinematic.hidden = false;
+    btnSkipCinematic.onclick = finish;
+
+    victoryVideo.onended = finish;
+    victoryVideo.onerror = finish;
+    victoryVideo.load();
+
+    try {
+      const playback = victoryVideo.play();
+
+      if (playback && typeof playback.catch === "function") {
+        playback.catch(() => {
+          if (finished) return;
+
+          // Tenta novamente sem áudio caso o Android bloqueie o autoplay.
+          victoryVideo.muted = true;
+          const mutedPlayback = victoryVideo.play();
+
+          if (mutedPlayback && typeof mutedPlayback.catch === "function") {
+            mutedPlayback.catch(finish);
+          }
+        });
+      }
+    } catch (_) {
+      finish();
+    }
+  }
+
   function openOverlay(mode) {
+    overlay.classList.remove("is-cinematic");
     gameState = mode;
     overlay.classList.toggle("is-title", mode === "title");
     overlay.classList.toggle("is-levels", mode === "levels");
@@ -1921,6 +1992,7 @@
     btnReward.hidden = true;
     btnNavPair.hidden = true;
     btnRestart.hidden = true;
+    btnHomeGameover.hidden = true;
 
     const lvl = LEVELS[currentLevelIdx];
     const currentMeters = Math.min(lvl.targetHeight, Math.max(0, Math.round(maxClimbedPx / PX_PER_METER)));
@@ -2023,6 +2095,7 @@
       btnPrimary.textContent = "REINICIAR FASE";
       btnReward.hidden = false;
       btnNavPair.hidden = true;
+      btnHomeGameover.hidden = false;
     } else if (mode === "victory") {
       ovBadge.textContent = "10 / 10 FASES CONCLUÍDAS";
       ovTitle.textContent = "LENDA DO CUME CELESTIAL!";
@@ -2992,12 +3065,16 @@
             SoundEngine.playLevelWin();
             spawnParticles(penguin.x, penguin.y - 8, "#facc15", 30, 1.3);
 
-            AdBridge.showInterstitialBetweenLevels(lvl.id, () => {
-              if (currentLevelIdx + 1 < LEVELS.length) {
-                openOverlay("level_clear");
-              } else {
-                openOverlay("victory");
-              }
+            playVictoryCinematic(() => {
+              AdBridge.showInterstitialBetweenLevels(lvl.id, () => {
+                SoundEngine.startMusic();
+
+                if (currentLevelIdx + 1 < LEVELS.length) {
+                  openOverlay("level_clear");
+                } else {
+                  openOverlay("victory");
+                }
+              });
             });
             return;
           }
@@ -5348,7 +5425,7 @@
     if (document.hidden) {
       SoundEngine.stopMusic();
       if (gameState === "playing") openOverlay("paused");
-    } else if (saveData.musicEnabled) {
+    } else if (saveData.musicEnabled && gameState !== "cinematic") {
       SoundEngine.startMusic();
     }
   });
@@ -5518,6 +5595,11 @@
   });
 
   btnRestart.addEventListener("click", () => startLevel(currentLevelIdx, false));
+
+  btnHomeGameover.addEventListener("click", () => {
+    SoundEngine.unlock();
+    openOverlay("title");
+  });
 
   optSensor.addEventListener("click", () => {
     if (saveData.sensorEnabled) disableTiltSensor();

@@ -2156,3 +2156,157 @@
     width: min(420px, 80vw);
   }
 }
+
+
+/* Cinemáticas de vitória */
+.victory-video {
+  display: none;
+}
+
+.victory-video[hidden],
+#btn-skip-cinematic[hidden] {
+  display: none !important;
+}
+
+.overlay.is-cinematic {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.overlay.is-cinematic .modal-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+.overlay.is-cinematic .modal-card > :not(#victory-video):not(#btn-skip-cinematic) {
+  display: none !important;
+}
+
+.overlay.is-cinematic #victory-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.overlay.is-cinematic #btn-skip-cinematic {
+  display: block;
+  position: absolute;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 2;
+  min-width: 130px;
+  padding: 12px 18px;
+  border: 1px solid rgba(255,255,255,.7);
+  border-radius: 12px;
+  color: #fff;
+  background: rgba(0,0,0,.65);
+  font-weight: 900;
+}
+
+/* Ajuste do tamanho da cinematica de vitória */
+.overlay.is-cinematic #victory-video {
+  width: 50%;
+  height: 50%;
+  object-fit: contain;
+  margin: auto;
+}
+
+
+.overlay.is-gameover #btn-home-gameover {
+  width: 100%;
+  margin-top: 2px;
+}
+
+/* GAME OVER: garantir espaço e visibilidade do botão inicial */
+.overlay.is-gameover .modal-card {
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.overlay.is-gameover .actions-col {
+  flex-shrink: 0;
+}
+
+.overlay.is-gameover #btn-home-gameover:not([hidden]) {
+  display: block !important;
+  order: 3;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(148, 210, 255, 0.45);
+  border-radius: 10px;
+  color: #fff;
+  background: rgba(30, 64, 100, 0.9);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+/* Botão de retorno independente do conteúdo do modal de derrota */
+.overlay.is-gameover #btn-home-gameover:not([hidden]) {
+  display: block !important;
+  position: absolute;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 20;
+  width: min(420px, 80vw);
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid rgba(148, 210, 255, 0.65);
+  border-radius: 12px;
+  color: #fff;
+  background: rgba(20, 45, 80, 0.96);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+/* Exibe o botão sempre que o overlay estiver em modo de derrota */
+.overlay.is-gameover #btn-home-gameover {
+  display: block !important;
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9999;
+  width: min(420px, 80vw);
+  min-height: 48px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(148, 210, 255, 0.65);
+  border-radius: 12px;
+  color: #fff;
+  background: #1e4064;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+/* Permite clicar no botão fora da modal */
+.overlay.is-gameover #btn-home-gameover {
+  pointer-events: auto !important;
+  cursor: pointer;
+  touch-action: manipulation;
+}
