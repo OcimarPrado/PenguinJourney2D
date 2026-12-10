@@ -155,7 +155,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 2px;
     cursor: pointer;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     transition: transform 0.12s ease, border-color 0.2s ease, opacity 0.2s ease;
@@ -625,6 +625,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+
+
 
 
 
@@ -1817,4 +1819,271 @@
     gap: 5px;
     margin-top: 8px;
   }
+}
+
+
+
+
+
+.gameover-video {
+  display: none;
+}
+
+/* Game Over compacto */
+.overlay.is-gameover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.overlay.is-gameover .modal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: min(72vw, 210px);
+  max-width: 210px;
+  max-height: 48dvh;
+  padding: 4px 6px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 18px;
+  background: rgba(7, 14, 32, 0.88);
+}
+
+.overlay.is-gameover .badge-pill,
+.overlay.is-gameover #ov-guide,
+.overlay.is-gameover #ov-levels,
+.overlay.is-gameover #ov-options,
+.overlay.is-gameover #ov-summary,
+.overlay.is-gameover #ov-fish-result,
+.overlay.is-gameover #ov-reward-box,
+.overlay.is-gameover #btn-nav-pair,
+.overlay.is-gameover #btn-restart {
+  display: none !important;
+}
+
+.overlay.is-gameover .modal-card h1 {
+  margin: 0;
+  font-size: clamp(14px, 4vw, 17px);
+  line-height: 1.05;
+  text-align: center;
+  background: linear-gradient(120deg, #fff, #fca5a5);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.overlay.is-gameover .modal-card p {
+  max-width: 190px;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 9px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.overlay.is-gameover .gameover-video {
+  display: block;
+  position: relative;
+  flex: 0 0 auto;
+  width: min(100vw, 540px);
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.overlay.is-gameover .actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
+.overlay.is-gameover #btn-reward {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  border-radius: 11px;
+  color: #05251e;
+  background: linear-gradient(120deg, #6ee7b7, #38bdf8);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.overlay.is-gameover #btn-reward[hidden] {
+  display: none !important;
+}
+
+.overlay.is-gameover #btn-reward small {
+  color: #164e45;
+  font: 800 9px/1.2 var(--font-mono);
+  text-align: center;
+}
+
+.overlay.is-gameover #btn-primary {
+  order: 2;
+  display: block;
+  width: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(148, 210, 255, 0.3);
+  border-radius: 10px;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+}
+
+@media (max-height: 620px) {
+  .overlay.is-gameover .modal-card {
+    gap: 2px;
+    padding: 4px 6px;
+    max-height: 45dvh;
+  }
+
+  .overlay.is-gameover .gameover-video {
+    width: min(16vw, 42px);
+  }
+
+  .overlay.is-gameover .actions-col {
+    gap: 4px;
+  }
+
+  .overlay.is-gameover #btn-reward,
+  .overlay.is-gameover #btn-primary {
+    padding: 5px;
+  }
+}
+
+.overlay.is-gameover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.overlay.is-gameover .modal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: min(82vw, 250px);
+  max-width: 250px;
+  max-height: 72dvh;
+  padding: 6px 9px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 22px;
+  background: rgba(7, 14, 32, 0.88);
+}
+
+.overlay.is-gameover .badge-pill,
+.overlay.is-gameover #ov-guide,
+.overlay.is-gameover #ov-levels,
+.overlay.is-gameover #ov-options,
+.overlay.is-gameover #ov-summary,
+.overlay.is-gameover #ov-fish-result,
+.overlay.is-gameover #ov-reward-box,
+.overlay.is-gameover #btn-nav-pair,
+.overlay.is-gameover #btn-restart {
+  display: none !important;
+}
+
+.overlay.is-gameover .modal-card h1 {
+  margin: 0;
+  font-size: clamp(16px, 4.5vw, 20px);
+  line-height: 1.05;
+  text-align: center;
+  background: linear-gradient(120deg, #fff, #fca5a5);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.overlay.is-gameover .modal-card p {
+  max-width: 280px;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+
+
+.overlay.is-gameover .actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+}
+
+.overlay.is-gameover #btn-reward {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  border-radius: 14px;
+  color: #05251e;
+  background: linear-gradient(120deg, #6ee7b7, #38bdf8);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.overlay.is-gameover #btn-reward[hidden] {
+  display: none !important;
+}
+
+.overlay.is-gameover #btn-reward small {
+  color: #164e45;
+  font: 800 10px/1.3 var(--font-mono);
+  text-align: center;
+}
+
+.overlay.is-gameover #btn-primary {
+  order: 2;
+  display: block;
+  width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(148, 210, 255, 0.3);
+  border-radius: 12px;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
 }

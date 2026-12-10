@@ -272,6 +272,18 @@
       <h1 id="ov-title">PENGUIN ASCENT</h1>
       <p id="ov-desc">Conquiste as 10 montanhas geladas com suas 5 vidas, desvie de pingentes e rajadas de vento e vença a foca no Cume Celestial!</p>
 
+<video
+        id="gameover-video"
+        class="gameover-video"
+        hidden
+        src="assets/videos/lose.mp4"
+        muted
+        loop
+        playsinline
+        preload="auto"
+        aria-label="Animação de fundo da tela de derrota">
+      </video>
+
       <!-- Guia rápido na tela inicial -->
       <div class="info-grid" id="ov-guide">
         <div class="info-box">
@@ -353,7 +365,10 @@
       <!-- Botões Principais -->
       <div class="actions-col">
         <button type="button" class="btn-main" id="btn-primary">JOGAR AGORA</button>
-        <button type="button" class="btn-reward" id="btn-reward" hidden>CONTINUAR COM 3 VIDAS (1x RECOMPENSA)</button>
+        <button type="button" class="btn-reward" id="btn-reward" hidden>
+          <span>CONTINUAR DE ONDE PAROU</span>
+          <small>ASSISTA A UM VÍDEO E VOLTE COM 3 VIDAS</small>
+        </button>
         <div class="btn-pair" id="btn-nav-pair">
           <button type="button" class="btn-sub" id="btn-levels">FASES (1–10)</button>
           <button type="button" class="btn-sub" id="btn-options">OPÇÕES &amp; SENSOR</button>

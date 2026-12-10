@@ -864,7 +864,6 @@
   let abyssWorldY = viewH + 54;
   let timeElapsed = 0;
   let screenShake = 0;
-  let continueUsed = false;
 
   const penguin = {
     x: viewW * 0.5,
@@ -1403,8 +1402,20 @@
     spawnParticles(penguin.x, penguin.y, "#fb7185", 20, 1.2);
 
     if (lives <= 0) {
-      showToast("As 5 vidas acabaram! Reiniciando a fase...");
-      startLevel(currentLevelIdx, false);
+      const safeSpot = findSafePlatformNear(startFloorY - maxClimbedPx);
+      penguin.x = safeSpot.x;
+      penguin.y = safeSpot.y;
+      penguin.vx = 0;
+      penguin.vy = 0;
+      cameraY = Math.min(0, penguin.y - viewH * 0.45);
+      abyssWorldY = cameraY + viewH + 75;
+
+      if (sealBoss.active) {
+        sealBoss.y = penguin.y + 240;
+        sealBoss.stunTimer = 2.8;
+      }
+
+      openOverlay("gameover_lives");
       return true;
     }
 
@@ -1423,8 +1434,14 @@
 
     if (lives <= 0) {
       SoundEngine.playFall();
-      showToast("As 5 vidas acabaram! Reiniciando a fase...");
-      startLevel(currentLevelIdx, false);
+      const safeSpot = findSafePlatformNear(startFloorY - maxClimbedPx);
+      penguin.x = safeSpot.x;
+      penguin.y = safeSpot.y;
+      penguin.vx = 0;
+      penguin.vy = 0;
+      cameraY = Math.min(0, penguin.y - viewH * 0.45);
+      abyssWorldY = cameraY + viewH + 75;
+      openOverlay("gameover_fall");
       return;
     }
 
@@ -1453,7 +1470,7 @@
     const lvl = LEVELS[currentLevelIdx];
     const safeSpot = findSafePlatformNear(startFloorY - maxClimbedPx);
 
-    lives = MAX_LIVES;
+    lives = 3;
     penguin.x = safeSpot.x;
     penguin.y = safeSpot.y;
     penguin.vx = 0;
@@ -1468,7 +1485,7 @@
     }
 
     spawnParticles(penguin.x, penguin.y, "#facc15", 24, 1.2);
-    addPopup(penguin.x, penguin.y - 24, "RESGATE ÁRTICO! +5 ❤️", "#facc15");
+    addPopup(penguin.x, penguin.y - 24, "RESGATE ÁRTICO! +3 ❤️", "#facc15");
     SoundEngine.playSpring();
     updateHud();
   }
@@ -1630,11 +1647,268 @@
     requestAnimationFrame(updateTransfer);
   }
 
+
+  function drawGameoverPenguin() {
+    const canvas = document.getElementById("gameover-penguin");
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+
+    // Fundo iluminado suavemente.
+    const halo = ctx.createRadialGradient(120, 103, 5, 120, 103, 108);
+    halo.addColorStop(0, "rgba(170, 225, 255, 0.34)");
+    halo.addColorStop(0.65, "rgba(170, 225, 255, 0.12)");
+    halo.addColorStop(1, "rgba(170, 225, 255, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+
+    // Sombra de contato.
+    ctx.fillStyle = "rgba(13, 30, 50, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(120, 190, 57, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pés.
+    const feet = ctx.createLinearGradient(0, 169, 0, 190);
+    feet.addColorStop(0, "#ffd45b");
+    feet.addColorStop(1, "#e99a22");
+    ctx.fillStyle = feet;
+    ctx.beginPath();
+    ctx.ellipse(91, 181, 22, 8, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(149, 181, 22, 8, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Asas baixas e arredondadas.
+    const wings = ctx.createLinearGradient(42, 100, 195, 164);
+    wings.addColorStop(0, "#344d6d");
+    wings.addColorStop(0.55, "#172a45");
+    wings.addColorStop(1, "#0a172b");
+    ctx.fillStyle = wings;
+
+    ctx.beginPath();
+    ctx.moveTo(72, 105);
+    ctx.bezierCurveTo(52, 103, 42, 119, 48, 145);
+    ctx.bezierCurveTo(52, 162, 68, 166, 85, 147);
+    ctx.bezierCurveTo(83, 132, 84, 116, 96, 108);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(168, 105);
+    ctx.bezierCurveTo(188, 103, 198, 119, 192, 145);
+    ctx.bezierCurveTo(188, 162, 172, 166, 155, 147);
+    ctx.bezierCurveTo(157, 132, 156, 116, 144, 108);
+    ctx.closePath();
+    ctx.fill();
+
+    // Corpo principal com volume.
+    const body = ctx.createRadialGradient(91, 56, 8, 120, 112, 100);
+    body.addColorStop(0, "#435d7b");
+    body.addColorStop(0.35, "#263e5d");
+    body.addColorStop(0.78, "#14243d");
+    body.addColorStop(1, "#091426");
+
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(120, 19);
+    ctx.bezierCurveTo(158, 19, 181, 48, 181, 86);
+    ctx.bezierCurveTo(188, 121, 177, 162, 153, 179);
+    ctx.bezierCurveTo(137, 191, 103, 191, 87, 179);
+    ctx.bezierCurveTo(63, 162, 52, 121, 59, 86);
+    ctx.bezierCurveTo(59, 48, 82, 19, 120, 19);
+    ctx.closePath();
+    ctx.fill();
+
+    // Reflexo suave na lateral da cabeça.
+    ctx.strokeStyle = "rgba(190, 220, 245, 0.30)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(120, 84, 59, Math.PI * 1.12, Math.PI * 1.82);
+    ctx.stroke();
+
+    // Barriga branca, arredondada e volumosa.
+    const belly = ctx.createRadialGradient(105, 112, 4, 120, 137, 64);
+    belly.addColorStop(0, "#ffffff");
+    belly.addColorStop(0.65, "#f5f8fb");
+    belly.addColorStop(1, "#d5e0eb");
+
+    ctx.fillStyle = belly;
+    ctx.beginPath();
+    ctx.moveTo(120, 91);
+    ctx.bezierCurveTo(148, 91, 160, 116, 157, 147);
+    ctx.bezierCurveTo(154, 172, 139, 181, 120, 181);
+    ctx.bezierCurveTo(101, 181, 86, 172, 83, 147);
+    ctx.bezierCurveTo(80, 116, 92, 91, 120, 91);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cachecol: faixa superior com volume.
+    const scarf = ctx.createLinearGradient(0, 89, 0, 125);
+    scarf.addColorStop(0, "#ff8290");
+    scarf.addColorStop(0.32, "#f0526d");
+    scarf.addColorStop(1, "#c92e50");
+
+    ctx.fillStyle = scarf;
+    ctx.beginPath();
+    ctx.moveTo(65, 91);
+    ctx.bezierCurveTo(84, 102, 101, 108, 120, 108);
+    ctx.bezierCurveTo(139, 108, 157, 102, 175, 91);
+    ctx.lineTo(174, 108);
+    ctx.bezierCurveTo(156, 122, 138, 126, 120, 126);
+    ctx.bezierCurveTo(101, 126, 83, 121, 66, 108);
+    ctx.closePath();
+    ctx.fill();
+
+    // Costura e brilho do tecido.
+    ctx.strokeStyle = "rgba(255, 205, 210, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(76, 103);
+    ctx.quadraticCurveTo(120, 128, 164, 103);
+    ctx.stroke();
+
+    // Ponta do cachecol caída para o lado.
+    const scarfTail = ctx.createLinearGradient(143, 108, 164, 151);
+    scarfTail.addColorStop(0, "#f45b73");
+    scarfTail.addColorStop(1, "#b91f45");
+    ctx.fillStyle = scarfTail;
+    ctx.beginPath();
+    ctx.moveTo(145, 113);
+    ctx.bezierCurveTo(153, 115, 163, 111, 169, 106);
+    ctx.lineTo(164, 148);
+    ctx.quadraticCurveTo(155, 143, 145, 151);
+    ctx.lineTo(139, 121);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 190, 200, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(150, 120);
+    ctx.lineTo(155, 141);
+    ctx.stroke();
+
+    // Olhos grandes, com expressão abatida.
+    ctx.fillStyle = "#fdfefe";
+    ctx.beginPath();
+    ctx.ellipse(98, 75, 12.5, 16, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(142, 75, 12.5, 16, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#101b2c";
+    ctx.beginPath();
+    ctx.ellipse(100, 79, 5.6, 8.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(140, 79, 5.6, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(97.5, 73.5, 3.2, 0, Math.PI * 2);
+    ctx.arc(137.5, 73.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sobrancelhas suaves, inclinadas para o centro.
+    ctx.strokeStyle = "#101c30";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(85, 57);
+    ctx.quadraticCurveTo(97, 50, 109, 59);
+    ctx.moveTo(131, 59);
+    ctx.quadraticCurveTo(143, 50, 155, 57);
+    ctx.stroke();
+
+    // Bochechas discretas.
+    ctx.fillStyle = "rgba(242, 135, 151, 0.25)";
+    ctx.beginPath();
+    ctx.ellipse(78, 98, 8, 4.5, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(162, 98, 8, 4.5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bico amarelo com luz e sombra.
+    const beak = ctx.createLinearGradient(0, 91, 0, 112);
+    beak.addColorStop(0, "#ffe17a");
+    beak.addColorStop(0.55, "#ffc13c");
+    beak.addColorStop(1, "#df8d20");
+    ctx.fillStyle = beak;
+    ctx.beginPath();
+    ctx.moveTo(108, 94);
+    ctx.quadraticCurveTo(120, 87, 132, 94);
+    ctx.quadraticCurveTo(129, 106, 120, 111);
+    ctx.quadraticCurveTo(111, 106, 108, 94);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(112, 94);
+    ctx.quadraticCurveTo(120, 91, 128, 94);
+    ctx.stroke();
+
+    // Boca pequena e triste.
+    ctx.strokeStyle = "#35465a";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(120, 120, 6.5, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+
+    // Lágrima azul translúcida.
+    const tear = ctx.createLinearGradient(153, 88, 163, 110);
+    tear.addColorStop(0, "#d5f5ff");
+    tear.addColorStop(1, "#58bce9");
+    ctx.fillStyle = tear;
+    ctx.beginPath();
+    ctx.moveTo(158, 88);
+    ctx.bezierCurveTo(155, 96, 150, 101, 153, 106);
+    ctx.bezierCurveTo(156, 112, 164, 109, 164, 103);
+    ctx.bezierCurveTo(164, 98, 160, 92, 158, 88);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.ellipse(156, 101, 1.8, 3, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function setGameoverVideo(active) {
+    const video = document.getElementById("gameover-video");
+    if (!video) return;
+
+    if (active) {
+      video.hidden = false;
+      video.currentTime = 0;
+
+      const playback = video.play();
+      if (playback && typeof playback.catch === "function") {
+        playback.catch(() => {});
+      }
+    } else {
+      video.pause();
+      video.currentTime = 0;
+      video.hidden = true;
+    }
+  }
+
   function openOverlay(mode) {
     gameState = mode;
     overlay.classList.toggle("is-title", mode === "title");
     overlay.classList.toggle("is-levels", mode === "levels");
+
+    const isGameover = mode === "gameover_lives" || mode === "gameover_fall";
+    overlay.classList.toggle("is-gameover", isGameover);
+
     overlay.hidden = false;
+    setGameoverVideo(isGameover);
 
     ovGuide.hidden = true;
     ovLevels.hidden = true;
@@ -1743,18 +2017,12 @@
     } else if (mode === "gameover_lives" || mode === "gameover_fall") {
       const lostByLives = mode === "gameover_lives";
       ovBadge.textContent = lostByLives ? `FASE ${lvl.id} · 0 VIDAS RESTANTES` : `FASE ${lvl.id} · QUEDA NO ABISMO`;
-      ovTitle.textContent = lostByLives ? "SUAS 5 VIDAS ZERARAM!" : "VOCÊ CAIU!";
-      ovDesc.textContent = lostByLives
-        ? "Os pingentes ou a foca zeraram suas 5 vidas. Reinicie a fase para tentar novamente!"
-        : "O pinguim caiu no abismo! Reinicie a fase ou use o resgate para continuar a escalada.";
-      ovSummary.hidden = false;
-      sumLevel.textContent = `${lvl.id}/10`;
-      sumHeight.textContent = `${currentMeters}m`;
-      sumTime.textContent = formatStopwatch(elapsedTimeSec);
-      sumScore.textContent = String(score);
+      ovTitle.textContent = "NÃO FOI DESSA VEZ!";
+      ovDesc.textContent = "Nosso pinguim ainda pode continuar sua escalada.";
+      ovSummary.hidden = true;
       btnPrimary.textContent = "REINICIAR FASE";
-      if (!continueUsed) btnReward.hidden = false;
-      btnNavPair.hidden = false;
+      btnReward.hidden = false;
+      btnNavPair.hidden = true;
     } else if (mode === "victory") {
       ovBadge.textContent = "10 / 10 FASES CONCLUÍDAS";
       ovTitle.textContent = "LENDA DO CUME CELESTIAL!";
@@ -1793,7 +2061,6 @@
     currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
     score = 0; // Cada fase possui sua própria pontuação.
     levelCompletionHandled = false;
-    continueUsed = false;
     dragControl.activeId = null;
     dragControl.targetX = null;
 
@@ -1804,6 +2071,7 @@
     AdBridge.hideBanner();
     generateLevel(currentLevelIdx);
     gameState = "playing";
+    setGameoverVideo(false);
     overlay.hidden = true;
     updateOptionsLabels();
     updateStatusPills();
@@ -1815,7 +2083,8 @@
       openOverlay("paused");
     } else if (gameState === "paused") {
       gameState = "playing";
-      overlay.hidden = true;
+      setGameoverVideo(false);
+    overlay.hidden = true;
       updateOptionsLabels();
       updateHud();
     }
@@ -5221,15 +5490,15 @@
   });
 
   btnReward.addEventListener("click", () => {
-    if (continueUsed) return;
+    if (btnReward.disabled || !["gameover_lives", "gameover_fall"].includes(gameState)) return;
     btnReward.disabled = true;
     AdBridge.showRewardedContinue((rewarded) => {
       btnReward.disabled = false;
       if (rewarded) {
-        continueUsed = true;
         rescueFromFall();
         gameState = "playing";
-        overlay.hidden = true;
+        setGameoverVideo(false);
+    overlay.hidden = true;
         updateOptionsLabels();
         updateHud();
       }
