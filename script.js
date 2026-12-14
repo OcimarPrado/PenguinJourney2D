@@ -205,28 +205,49 @@
     musicGain: null,
     sfxGain: null,
     isPlayingMusic: false,
+    resultMode: null,
+    resultStarted: false,
     stepTimer: null,
     stepIndex: 0,
     altitudeRatio: 0,
     levelMood: 0,
 
     melodyNotes: [
-      659.25, 0, 783.99, 880.00, 987.77, 880.00, 783.99, 659.25,
-      587.33, 0, 659.25, 783.99, 659.25, 523.25, 587.33, 0,
-      659.25, 783.99, 987.77, 1046.50, 987.77, 880.00, 783.99, 659.25,
-      587.33, 659.25, 523.25, 493.88, 523.25, 0, 659.25, 0
+      783.99, 659.25, 523.25, 659.25, 783.99, 880.00, 783.99, 0,
+      659.25, 783.99, 1046.50, 783.99, 880.00, 783.99, 659.25, 0,
+      698.46, 880.00, 1046.50, 880.00, 783.99, 659.25, 587.33, 659.25,
+      783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 1046.50, 0
     ],
     bassNotes: [
-      110.00, 0, 110.00, 0, 130.81, 0, 130.81, 0,
-      98.00, 0, 98.00, 0, 87.31, 0, 98.00, 0,
-      110.00, 0, 110.00, 0, 146.83, 0, 146.83, 0,
-      98.00, 0, 98.00, 0, 130.81, 0, 130.81, 0
+      130.81, 0, 196.00, 0, 130.81, 0, 196.00, 0,
+      98.00, 0, 146.83, 0, 98.00, 0, 146.83, 0,
+      110.00, 0, 164.81, 0, 110.00, 0, 164.81, 0,
+      87.31, 0, 130.81, 0, 87.31, 0, 130.81, 0
     ],
     padChords: [
-      [220.00, 261.63, 329.63],
       [261.63, 329.63, 392.00],
       [196.00, 246.94, 293.66],
+      [220.00, 261.63, 329.63],
       [174.61, 220.00, 261.63]
+    ],
+
+    phase2MelodyNotes: [
+      587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 587.33, 493.88,
+      440.00, 493.88, 587.33, 659.25, 739.99, 880.00, 987.77, 880.00,
+      739.99, 659.25, 587.33, 659.25, 739.99, 880.00, 1174.66, 987.77,
+      880.00, 739.99, 659.25, 587.33, 493.88, 587.33, 659.25, 0
+    ],
+    phase2BassNotes: [
+      146.83, 0, 220.00, 146.83, 0, 220.00, 164.81, 0,
+      123.47, 0, 185.00, 123.47, 0, 185.00, 220.00, 0,
+      98.00, 0, 146.83, 98.00, 0, 146.83, 164.81, 0,
+      110.00, 0, 164.81, 110.00, 0, 164.81, 220.00, 0
+    ],
+    phase2PadChords: [
+      [293.66, 369.99, 440.00],
+      [246.94, 293.66, 369.99],
+      [196.00, 246.94, 293.66],
+      [220.00, 277.18, 329.63]
     ],
 
     unlock() {
@@ -258,9 +279,12 @@
               .then(() => {
                 this.resumePromise = null;
 
-                if (context.state === "running" &&
-                    saveData.musicEnabled &&
-                    !this.isPlayingMusic) {
+                if (context.state === "running" && this.resultMode) {
+                  this.playResultTrack(this.resultMode);
+                } else if (context.state === "running" &&
+                           saveData.musicEnabled &&
+                           !this.isPlayingMusic &&
+                           !this.resultMode) {
                   this.startMusic();
                 }
               })
@@ -274,7 +298,7 @@
           return context;
         }
 
-        if (saveData.musicEnabled && !this.isPlayingMusic) {
+        if (saveData.musicEnabled && !this.isPlayingMusic && !this.resultMode) {
           this.startMusic();
         }
 
@@ -294,7 +318,7 @@
       if (this.sfxGain) {
         this.sfxGain.gain.setTargetAtTime(saveData.sfxEnabled ? 0.55 : 0.0001, now, 0.05);
       }
-      if (saveData.musicEnabled && !this.isPlayingMusic) {
+      if (saveData.musicEnabled && !this.isPlayingMusic && !this.resultMode) {
         this.startMusic();
       } else if (!saveData.musicEnabled && this.isPlayingMusic) {
         this.stopMusic();
@@ -302,7 +326,7 @@
     },
 
     startMusic() {
-      if (this.isPlayingMusic || !saveData.musicEnabled) return;
+      if (this.isPlayingMusic || !saveData.musicEnabled || this.resultMode) return;
 
       if (!this.ctx || this.ctx.state !== "running") {
         this.unlock();
@@ -323,8 +347,9 @@
         this.playMusicStep(this.stepIndex);
         this.stepIndex = (this.stepIndex + 1) % this.melodyNotes.length;
 
-        const speedUp = Math.min(34, this.altitudeRatio * 28 + this.levelMood * 1.4);
-        this.stepTimer = setTimeout(tick, Math.max(145, 195 - speedUp));
+        const progress = Math.max(0, Math.min(1, this.altitudeRatio));
+        const interval = 225 - (progress * 70);
+        this.stepTimer = setTimeout(tick, interval);
       };
 
       tick();
@@ -338,57 +363,220 @@
       }
     },
 
-    playMusicStep(idx) {
-      if (!this.ctx || !this.musicGain || !saveData.musicEnabled) return;
+    stopResultMusic() {
+      this.resultMode = null;
+      this.resultStarted = false;
+    },
+
+    playResultMusic(type) {
+      this.stopMusic();
+      this.resultMode = type;
+      this.resultStarted = false;
+
+      if (!saveData.musicEnabled) return;
+
+      const ac = this.unlock();
+      if (ac && ac.state === "running") {
+        this.playResultTrack(type);
+      }
+    },
+
+    playResultTrack(type) {
+      if (
+        !this.ctx ||
+        this.ctx.state !== "running" ||
+        !this.musicGain ||
+        !saveData.musicEnabled ||
+        this.resultMode !== type ||
+        this.resultStarted
+      ) return;
+
+      const tracks = {
+        win: [
+          523.25, 659.25, 783.99, 1046.50,
+          783.99, 880.00, 1046.50, 1318.51,
+          1046.50, 1318.51, 1567.98, 0
+        ],
+        lose: [
+          659.25, 587.33, 523.25, 440.00,
+          392.00, 349.23, 293.66, 261.63,
+          220.00, 196.00, 174.61, 0
+        ],
+        victory: [
+          523.25, 659.25, 783.99, 1046.50,
+          783.99, 1046.50, 1318.51, 1567.98,
+          1318.51, 1567.98, 1760.00, 1567.98,
+          1318.51, 1046.50, 1318.51, 1567.98,
+          1760.00, 2093.00, 1760.00, 2093.00
+        ]
+      };
+
+      const notes = tracks[type];
+      if (!notes) return;
+
+      this.resultStarted = true;
+
       try {
         const now = this.ctx.currentTime;
-        const pitchShift = this.levelMood >= 6 ? 1.05946 : 1.0;
+        const spacing = type === "victory" ? 0.21 : 0.18;
 
-        const melFreq = this.melodyNotes[idx];
+        notes.forEach((freq, i) => {
+          if (!freq) return;
+
+          const start = now + i * spacing;
+          const duration = type === "lose" ? 0.19 : 0.15;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = type === "lose" ? "triangle" : "square";
+          osc.frequency.setValueAtTime(freq, start);
+
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(
+            type === "victory" ? 0.085 : 0.065,
+            start + 0.012
+          );
+          gain.gain.exponentialRampToValueAtTime(
+            0.0001,
+            start + duration
+          );
+
+          osc.connect(gain);
+          gain.connect(this.musicGain);
+          osc.start(start);
+          osc.stop(start + duration + 0.02);
+        });
+      } catch (_) {
+        this.resultStarted = false;
+      }
+    },
+
+    playMusicStep(idx) {
+      if (!this.ctx || !this.musicGain || !saveData.musicEnabled) return;
+
+      try {
+        const now = this.ctx.currentTime;
+        const progress = Math.max(0, Math.min(1, this.altitudeRatio));
+
+        const activeMelodyNotes = this.levelMood === 1
+          ? this.phase2MelodyNotes : this.melodyNotes;
+        const activeBassNotes = this.levelMood === 1
+          ? this.phase2BassNotes : this.bassNotes;
+        const activePadChords = this.levelMood === 1
+          ? this.phase2PadChords : this.padChords;
+
+
+        // Transições suaves entre as camadas musicais.
+        const blend = (value, start, end) => {
+          const x = Math.max(0, Math.min(1, (value - start) / (end - start)));
+          return x * x * (3 - 2 * x);
+        };
+
+        const bassLayer = blend(progress, 0.12, 0.38);
+        const chordLayer = blend(progress, 0.35, 0.65);
+        const percussionLayer = blend(progress, 0.55, 0.85);
+        const extraMelodyLayer = blend(progress, 0.78, 1.0);
+
+        // Melodia principal: presente desde o começo.
+        const melFreq = activeMelodyNotes[idx];
+
         if (melFreq > 0) {
           const osc = this.ctx.createOscillator();
           const gain = this.ctx.createGain();
-          osc.type = this.altitudeRatio > 0.65 ? "triangle" : "sine";
-          osc.frequency.setValueAtTime(melFreq * pitchShift, now);
+
+          osc.type = "square";
+          osc.frequency.setValueAtTime(melFreq, now);
+
+          const melodyVolume = 0.065 + progress * 0.035;
+
           gain.gain.setValueAtTime(0.0001, now);
-          gain.gain.linearRampToValueAtTime(0.21, now + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+          gain.gain.linearRampToValueAtTime(melodyVolume, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+
           osc.connect(gain);
           gain.connect(this.musicGain);
           osc.start(now);
-          osc.stop(now + 0.26);
+          osc.stop(now + 0.17);
         }
 
-        const bassFreq = this.bassNotes[idx];
-        if (bassFreq > 0) {
-          const bOsc = this.ctx.createOscillator();
-          const bGain = this.ctx.createGain();
-          bOsc.type = "triangle";
-          bOsc.frequency.setValueAtTime(bassFreq * pitchShift, now);
-          bGain.gain.setValueAtTime(0.0001, now);
-          bGain.gain.linearRampToValueAtTime(0.25, now + 0.02);
-          bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
-          bOsc.connect(bGain);
-          bGain.connect(this.musicGain);
-          bOsc.start(now);
-          bOsc.stop(now + 0.34);
+        // Baixo entra gradualmente durante a subida.
+        const bassFreq = activeBassNotes[idx];
+
+        if (bassFreq > 0 && bassLayer > 0.001) {
+          const bass = this.ctx.createOscillator();
+          const bassGain = this.ctx.createGain();
+
+          bass.type = "triangle";
+          bass.frequency.setValueAtTime(bassFreq, now);
+
+          bassGain.gain.setValueAtTime(0.0001, now);
+          bassGain.gain.linearRampToValueAtTime(0.12 * bassLayer, now + 0.012);
+          bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+          bass.connect(bassGain);
+          bassGain.connect(this.musicGain);
+          bass.start(now);
+          bass.stop(now + 0.24);
         }
 
-        if (idx % 8 === 0) {
-          const chord = this.padChords[Math.floor(idx / 8) % this.padChords.length];
-          for (let c = 0; c < chord.length; c++) {
-            const pOsc = this.ctx.createOscillator();
-            const pGain = this.ctx.createGain();
-            pOsc.type = "sine";
-            pOsc.frequency.setValueAtTime(chord[c] * pitchShift, now);
-            pGain.gain.setValueAtTime(0.0001, now);
-            pGain.gain.linearRampToValueAtTime(0.07, now + 0.25);
-            pGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
-            pOsc.connect(pGain);
-            pGain.connect(this.musicGain);
-            pOsc.start(now);
-            pOsc.stop(now + 1.4);
-          }
+        // Acordes curtos aparecem no desenvolvimento da fase.
+        if (idx % 8 === 0 && chordLayer > 0.001) {
+          const chord = activePadChords[Math.floor(idx / 8) % activePadChords.length];
+
+          chord.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const start = now + i * 0.025;
+
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.linearRampToValueAtTime(0.025 * chordLayer, start + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+
+            osc.connect(gain);
+            gain.connect(this.musicGain);
+            osc.start(start);
+            osc.stop(start + 0.30);
+          });
+        }
+
+        // Percussão eletrônica leve entra perto da metade da subida.
+        if (idx % 4 === 0 && percussionLayer > 0.001) {
+          const drum = this.ctx.createOscillator();
+          const drumGain = this.ctx.createGain();
+
+          drum.type = "square";
+          drum.frequency.setValueAtTime(1250, now);
+          drum.frequency.exponentialRampToValueAtTime(420, now + 0.045);
+
+          drumGain.gain.setValueAtTime(0.0001, now);
+          drumGain.gain.linearRampToValueAtTime(0.035 * percussionLayer, now + 0.004);
+          drumGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+          drum.connect(drumGain);
+          drumGain.connect(this.musicGain);
+          drum.start(now);
+          drum.stop(now + 0.06);
+        }
+
+        // Pequenas notas extras reforçam a reta final.
+        if (idx % 8 === 4 && melFreq > 0 && extraMelodyLayer > 0.001) {
+          const extra = this.ctx.createOscillator();
+          const extraGain = this.ctx.createGain();
+
+          extra.type = "square";
+          extra.frequency.setValueAtTime(melFreq * 2, now);
+
+          extraGain.gain.setValueAtTime(0.0001, now);
+          extraGain.gain.linearRampToValueAtTime(0.035 * extraMelodyLayer, now + 0.008);
+          extraGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+
+          extra.connect(extraGain);
+          extraGain.connect(this.musicGain);
+          extra.start(now);
+          extra.stop(now + 0.13);
         }
       } catch (_) {}
     },
@@ -450,6 +638,67 @@
     playFall() {
       this.playTone(380, 82, 0.45, "sawtooth", 0.24);
       this.playTone(230, 58, 0.50, "triangle", 0.18, 0.05);
+    },
+    playLose() {
+      this.playTone(523, 440, 0.42, "square", 0.20);
+      this.playTone(440, 349, 0.46, "square", 0.20, 0.40);
+      this.playTone(349, 294, 0.50, "square", 0.22, 0.85);
+      this.playTone(294, 220, 0.55, "square", 0.22, 1.35);
+      this.playTone(220, 147, 0.65, "triangle", 0.24, 1.90);
+      this.playTone(147, 65, 0.90, "triangle", 0.28, 2.55);
+    },
+    playWin() {
+      // Melodia principal em Dó maior: fanfarra 8-bit original.
+      const melody = [
+        [659.25, 0.00, 0.18],
+        [783.99, 0.20, 0.18],
+        [1046.50, 0.40, 0.32],
+        [783.99, 0.78, 0.16],
+        [880.00, 0.96, 0.16],
+        [783.99, 1.14, 0.16],
+        [659.25, 1.32, 0.16],
+        [523.25, 1.50, 0.32],
+        [587.33, 1.90, 0.16],
+        [659.25, 2.08, 0.16],
+        [783.99, 2.26, 0.16],
+        [1046.50, 2.46, 0.62]
+      ];
+
+      melody.forEach(([note, delay, duration]) => {
+        this.playTone(note, note, duration, "square", 0.17, delay);
+      });
+
+      // Baixo pulsante, seguindo a harmonia.
+      const bass = [
+        [130.81, 0.00],
+        [196.00, 0.60],
+        [130.81, 1.20],
+        [196.00, 1.80],
+        [130.81, 2.40]
+      ];
+
+      bass.forEach(([note, delay]) => {
+        this.playTone(note, note, 0.30, "triangle", 0.19, delay);
+      });
+
+      // Acordes curtos de apoio, sem competir com a melodia.
+      const chords = [
+        { notes: [261.63, 329.63, 392.00], delay: 0.02 },
+        { notes: [196.00, 246.94, 293.66], delay: 0.82 },
+        { notes: [220.00, 261.63, 329.63], delay: 1.62 },
+        { notes: [261.63, 329.63, 392.00], delay: 2.48 }
+      ];
+
+      chords.forEach(({ notes, delay }) => {
+        notes.forEach((note, i) => {
+          this.playTone(note, note, 0.34, "triangle", 0.075, delay + i * 0.025);
+        });
+      });
+
+      // Acorde final sustentado.
+      [523.25, 659.25, 783.99, 1046.50].forEach((note, i) => {
+        this.playTone(note, note, 0.85, "triangle", 0.11, 2.95 + i * 0.015);
+      });
     }
   };
 
@@ -1418,6 +1667,8 @@
         sealBoss.stunTimer = 2.8;
       }
 
+      SoundEngine.playLose();
+      SoundEngine.playResultMusic("lose");
       openOverlay("gameover_lives");
       return true;
     }
@@ -1444,6 +1695,8 @@
       penguin.vy = 0;
       cameraY = Math.min(0, penguin.y - viewH * 0.45);
       abyssWorldY = cameraY + viewH + 75;
+      SoundEngine.playLose();
+      SoundEngine.playResultMusic("lose");
       openOverlay("gameover_fall");
       return;
     }
@@ -1910,7 +2163,7 @@
 
     const isFinal = currentLevelIdx === LEVELS.length - 1;
     const videoPath = isFinal
-      ? "assets/videos/ending.mp4"
+      ? "assets/videos/stage1-ending.mp4"
       : "assets/videos/win.mp4";
 
     let finished = false;
@@ -1939,7 +2192,9 @@
     overlay.classList.add("is-cinematic");
 
     victoryVideo.hidden = false;
-    victoryVideo.muted = false;
+    // O vídeo Win fica mudo: o SoundEngine controla o áudio.
+    // A cinemática final da fase 10 preserva o áudio original.
+    victoryVideo.muted = !isFinal;
     victoryVideo.src = videoPath;
     btnSkipCinematic.hidden = false;
     btnSkipCinematic.onclick = finish;
@@ -2137,6 +2392,9 @@
     dragControl.activeId = null;
     dragControl.targetX = null;
 
+    SoundEngine.stopResultMusic();
+    SoundEngine.stopMusic();
+    SoundEngine.stepIndex = 0;
     SoundEngine.levelMood = currentLevelIdx;
     SoundEngine.altitudeRatio = 0;
     SoundEngine.unlock();
@@ -3062,13 +3320,18 @@
             }
             persistSave();
 
-            SoundEngine.playLevelWin();
+            const isFinalStage = currentLevelIdx === LEVELS.length - 1;
+            if (isFinalStage) {
+              SoundEngine.playResultMusic("victory");
+            } else {
+              // O próprio playWin contém melodia, baixo e harmonia.
+              // Evita sobrepor uma segunda composição independente.
+              SoundEngine.playWin();
+            }
             spawnParticles(penguin.x, penguin.y - 8, "#facc15", 30, 1.3);
 
             playVictoryCinematic(() => {
               AdBridge.showInterstitialBetweenLevels(lvl.id, () => {
-                SoundEngine.startMusic();
-
                 if (currentLevelIdx + 1 < LEVELS.length) {
                   openOverlay("level_clear");
                 } else {
